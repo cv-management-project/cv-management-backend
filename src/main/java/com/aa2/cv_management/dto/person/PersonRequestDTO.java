@@ -29,7 +29,6 @@ public class PersonRequestDTO {
     @Past
     private LocalDate birthDate;
 
-    @NotBlank
     @Size(min = 8)
     private String password;
     // Getters and setters
