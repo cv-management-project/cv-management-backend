@@ -28,7 +28,7 @@ public class Activity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(name = "activity_year", nullable = false)
     private Integer year;
 
     @Enumerated(EnumType.STRING)

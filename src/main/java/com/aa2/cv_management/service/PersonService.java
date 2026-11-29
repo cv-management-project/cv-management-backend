@@ -3,55 +3,64 @@ package com.aa2.cv_management.service;
 import com.aa2.cv_management.dto.person.PersonRequestDTO;
 import com.aa2.cv_management.dto.person.PersonResponseDTO;
 import com.aa2.cv_management.entity.Person;
+import com.aa2.cv_management.exception.EmailAlreadyUsedException;
 import com.aa2.cv_management.repository.PersonRepository;
 import jakarta.persistence.EntityNotFoundException;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.modelmapper.ModelMapper;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class PersonService {
 
     private final PersonRepository personRepository;
     private final ModelMapper modelMapper;
     private final PasswordEncoder passwordEncoder;
 
+    @Transactional
     public PersonResponseDTO createPerson(PersonRequestDTO request) {
         if (request.getPassword() == null || request.getPassword().isBlank()) {
             throw new IllegalArgumentException("Password is required.");
         }
         if (personRepository.existsByEmail(request.getEmail())) {
-            throw new IllegalArgumentException("A person with this email already exists.");
+            throw new EmailAlreadyUsedException(request.getEmail());
         }
-
 
         Person person = modelMapper.map(request, Person.class);
         person.setPassword(passwordEncoder.encode(request.getPassword()));
 
         Person savedPerson = personRepository.save(person);
-        return modelMapper.map(savedPerson, PersonResponseDTO.class);
+        return toResponse(savedPerson);
     }
 
     public PersonResponseDTO getPersonById(Long id) {
-        Person person = findPersonById(id);
-        return modelMapper.map(person, PersonResponseDTO.class);
+        return toResponse(findPersonById(id));
     }
 
-    public List<PersonResponseDTO> getAllPersons() {
-        return personRepository.findAll().stream()
-                .map(person -> modelMapper.map(person, PersonResponseDTO.class))
-                .toList();
+    public Page<PersonResponseDTO> getAllPersons(Pageable pageable) {
+        return personRepository.findAll(pageable).map(this::toResponse);
     }
 
+    public Page<PersonResponseDTO> searchPersons(String query, Pageable pageable) {
+        if (query == null || query.isBlank()) {
+            return getAllPersons(pageable);
+        }
+        return personRepository.search(query.trim(), pageable).map(this::toResponse);
+    }
+
+    @Transactional
     public PersonResponseDTO updatePerson(Long id, PersonRequestDTO request) {
         Person person = findPersonById(id);
         personRepository.findByEmail(request.getEmail())
                 .filter(existingPerson -> !existingPerson.getId().equals(person.getId()))
                 .ifPresent(existingPerson -> {
-                    throw new IllegalArgumentException("A person with this email already exists.");
+                    throw new EmailAlreadyUsedException(request.getEmail());
                 });
 
         String currentPassword = person.getPassword();
@@ -62,9 +71,10 @@ public class PersonService {
                 : passwordEncoder.encode(newPassword));
 
         Person updatedPerson = personRepository.save(person);
-        return modelMapper.map(updatedPerson, PersonResponseDTO.class);
+        return toResponse(updatedPerson);
     }
 
+    @Transactional
     public void deletePerson(Long id) {
         Person person = findPersonById(id);
         personRepository.delete(person);
@@ -73,5 +83,9 @@ public class PersonService {
     private Person findPersonById(Long id) {
         return personRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Person not found with id: " + id));
+    }
+
+    private PersonResponseDTO toResponse(Person person) {
+        return modelMapper.map(person, PersonResponseDTO.class);
     }
 }
