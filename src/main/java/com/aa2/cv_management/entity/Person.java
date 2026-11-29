@@ -1,23 +1,31 @@
 package com.aa2.cv_management.entity;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 
 @Entity
-@Table(name = "persons")
+@Table(name = "persons", indexes = {
+        @Index(name = "idx_person_last_name", columnList = "lastName"),
+        @Index(name = "idx_person_first_name", columnList = "firstName")
+})
 @Getter
 @Setter
 @NoArgsConstructor
-@ToString(exclude = "password")
+@ToString(exclude = {"password", "activities"})
 public class Person {
 
     @Id
@@ -41,4 +49,7 @@ public class Person {
 
     @Column(nullable = false)
     private String password;
+
+    @OneToMany(mappedBy = "person", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<Activity> activities = new ArrayList<>();
 }
