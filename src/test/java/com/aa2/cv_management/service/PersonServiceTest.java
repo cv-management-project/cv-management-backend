@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.aa2.cv_management.dto.person.PersonRequestDTO;
 import com.aa2.cv_management.dto.person.PersonResponseDTO;
 import com.aa2.cv_management.entity.Person;
+import com.aa2.cv_management.exception.EmailAlreadyUsedException;
 import com.aa2.cv_management.repository.PersonRepository;
 import jakarta.persistence.EntityNotFoundException;
 import java.time.LocalDate;
@@ -22,6 +23,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.modelmapper.ModelMapper;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
@@ -68,7 +73,7 @@ class PersonServiceTest {
         PersonRequestDTO request = createRequest("duplicate@example.com", "plain-password");
         when(personRepository.existsByEmail(request.getEmail())).thenReturn(true);
 
-        assertThrows(IllegalArgumentException.class, () -> personService.createPerson(request));
+        assertThrows(EmailAlreadyUsedException.class, () -> personService.createPerson(request));
 
         verify(personRepository, never()).save(any(Person.class));
     }
@@ -96,15 +101,39 @@ class PersonServiceTest {
 
     @Test
     void getAllPersons_returnsMappedPeople() {
-        when(personRepository.findAll()).thenReturn(List.of(
+        Pageable pageable = PageRequest.of(0, 20);
+        when(personRepository.findAll(pageable)).thenReturn(new PageImpl<>(List.of(
                 createPerson(11L, "first@example.com"),
-                createPerson(12L, "second@example.com")));
+                createPerson(12L, "second@example.com")), pageable, 2));
 
-        List<PersonResponseDTO> responses = personService.getAllPersons();
+        Page<PersonResponseDTO> responses = personService.getAllPersons(pageable);
 
-        assertEquals(2, responses.size());
+        assertEquals(2, responses.getTotalElements());
         assertEquals(List.of("first@example.com", "second@example.com"),
-                responses.stream().map(PersonResponseDTO::getEmail).toList());
+                responses.getContent().stream().map(PersonResponseDTO::getEmail).toList());
+    }
+
+    @Test
+    void searchPersons_delegatesToRepositorySearch() {
+        Pageable pageable = PageRequest.of(0, 20);
+        when(personRepository.search("dup", pageable)).thenReturn(new PageImpl<>(List.of(
+                createPerson(20L, "dupont@example.com")), pageable, 1));
+
+        Page<PersonResponseDTO> responses = personService.searchPersons("  dup ", pageable);
+
+        assertEquals(1, responses.getTotalElements());
+        assertEquals("dupont@example.com", responses.getContent().get(0).getEmail());
+    }
+
+    @Test
+    void searchPersons_returnsAllWhenQueryIsBlank() {
+        Pageable pageable = PageRequest.of(0, 20);
+        when(personRepository.findAll(pageable)).thenReturn(Page.empty(pageable));
+
+        personService.searchPersons("  ", pageable);
+
+        verify(personRepository).findAll(pageable);
+        verify(personRepository, never()).search(any(String.class), any(Pageable.class));
     }
 
     @Test
@@ -133,7 +162,7 @@ class PersonServiceTest {
         when(personRepository.findById(14L)).thenReturn(Optional.of(person));
         when(personRepository.findByEmail("taken@example.com")).thenReturn(Optional.of(otherPerson));
 
-        assertThrows(IllegalArgumentException.class, () -> personService.updatePerson(14L, request));
+        assertThrows(EmailAlreadyUsedException.class, () -> personService.updatePerson(14L, request));
 
         verify(personRepository, never()).save(any(Person.class));
     }
