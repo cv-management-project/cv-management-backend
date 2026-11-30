@@ -1,0 +1,77 @@
+package com.aa2.cv_management.security;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.aa2.cv_management.config.JwtConfig;
+import com.aa2.cv_management.entity.Person;
+import java.time.Duration;
+import java.util.Base64;
+import javax.crypto.SecretKey;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
+
+class JwtServiceTest {
+
+    private static final String SECRET =
+            Base64.getEncoder().encodeToString("test-secret-key-with-at-least-256-bits!!".getBytes());
+    private static final String OTHER_SECRET =
+            Base64.getEncoder().encodeToString("another-secret-key-with-256-bits-or-more".getBytes());
+
+    private final JwtConfig jwtConfig = new JwtConfig();
+    private JwtService jwtService;
+    private JwtDecoder jwtDecoder;
+
+    @BeforeEach
+    void setUp() {
+        SecretKey key = jwtConfig.jwtSecretKey(SECRET);
+        jwtService = new JwtService(jwtConfig.jwtEncoder(key), 60);
+        jwtDecoder = jwtConfig.jwtDecoder(key);
+    }
+
+    @Test
+    void generateToken_containsPersonIdEmailAndExpiration() {
+        String token = jwtService.generateToken(createPerson(42L, "jane@example.com"));
+
+        Jwt jwt = jwtDecoder.decode(token);
+
+        assertEquals("42", jwt.getSubject());
+        assertEquals("jane@example.com", jwt.getClaimAsString(JwtService.EMAIL_CLAIM));
+        assertEquals(JwtService.ISSUER, jwt.getClaimAsString("iss"));
+        assertEquals(Duration.ofMinutes(60), Duration.between(jwt.getIssuedAt(), jwt.getExpiresAt()));
+    }
+
+    @Test
+    void generateToken_isRejectedWhenSignedWithAnotherKey() {
+        String token = jwtService.generateToken(createPerson(1L, "jane@example.com"));
+        JwtDecoder otherDecoder = jwtConfig.jwtDecoder(jwtConfig.jwtSecretKey(OTHER_SECRET));
+
+        assertThrows(JwtException.class, () -> otherDecoder.decode(token));
+    }
+
+    @Test
+    void generateToken_isRejectedWhenTampered() {
+        String token = jwtService.generateToken(createPerson(1L, "jane@example.com"));
+        String[] parts = token.split("\\.");
+        String fakePayload = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"sub\":\"999\",\"iss\":\"cv-management\"}".getBytes());
+        String tamperedToken = parts[0] + "." + fakePayload + "." + parts[2];
+
+        assertThrows(JwtException.class, () -> jwtDecoder.decode(tamperedToken));
+    }
+
+    @Test
+    void getExpirationSeconds_convertsMinutes() {
+        assertEquals(3600, jwtService.getExpirationSeconds());
+    }
+
+    private Person createPerson(Long id, String email) {
+        Person person = new Person();
+        person.setId(id);
+        person.setEmail(email);
+        return person;
+    }
+}

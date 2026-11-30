@@ -12,6 +12,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -56,13 +58,19 @@ public class PersonController {
     }
 
     @PutMapping("/{id}")
-    public PersonResponseDTO updatePerson(@PathVariable Long id, @Valid @RequestBody PersonRequestDTO request) {
-        return personService.updatePerson(id, request);
+    public PersonResponseDTO updatePerson(@PathVariable Long id,
+                                          @Valid @RequestBody PersonRequestDTO request,
+                                          @AuthenticationPrincipal Jwt jwt) {
+        return personService.updatePerson(id, request, currentPersonId(jwt));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deletePerson(@PathVariable Long id) {
-        personService.deletePerson(id);
+    public ResponseEntity<Void> deletePerson(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        personService.deletePerson(id, currentPersonId(jwt));
         return ResponseEntity.noContent().build();
+    }
+
+    private Long currentPersonId(Jwt jwt) {
+        return Long.valueOf(jwt.getSubject());
     }
 }
