@@ -1,0 +1,280 @@
+package com.aa2.cv_management.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.aa2.cv_management.dto.activity.ActivityRequestDTO;
+import com.aa2.cv_management.dto.activity.ActivityResponseDTO;
+import com.aa2.cv_management.entity.Activity;
+import com.aa2.cv_management.entity.Person;
+import com.aa2.cv_management.enums.Nature;
+import com.aa2.cv_management.exception.ActivityNotFoundException;
+import com.aa2.cv_management.exception.ActivityOwnershipException;
+import com.aa2.cv_management.exception.PersonNotFoundException;
+import com.aa2.cv_management.repository.ActivityRepository;
+import com.aa2.cv_management.repository.PersonRepository;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.Spy;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.modelmapper.ModelMapper;
+
+@ExtendWith(MockitoExtension.class)
+class ActivityServiceTest {
+
+    @Mock
+    private ActivityRepository activityRepository;
+
+    @Mock
+    private PersonRepository personRepository;
+
+    @Spy
+    private ModelMapper modelMapper = new ModelMapper();
+
+    @InjectMocks
+    private ActivityService activityService;
+
+    @Test
+    void getActivityById_shouldReturnActivityWhenItExists() {
+        Activity activity = createActivity(1L, createPerson(10L), "Research project");
+        when(activityRepository.findById(1L)).thenReturn(Optional.of(activity));
+
+        ActivityResponseDTO response = activityService.getActivityById(1L);
+
+        assertNotNull(response);
+        assertEquals(1L, response.getId());
+        assertEquals("Research project", response.getTitle());
+        verify(activityRepository).findById(1L);
+    }
+
+    @Test
+    void getActivityById_shouldThrowActivityNotFoundExceptionWhenItDoesNotExist() {
+        when(activityRepository.findById(2L)).thenReturn(Optional.empty());
+
+        assertThrows(ActivityNotFoundException.class, () -> activityService.getActivityById(2L));
+
+        verify(activityRepository).findById(2L);
+    }
+
+    @Test
+    void getActivitiesByPersonId_shouldReturnActivitiesWhenTheyExist() {
+        Person person = createPerson(10L);
+        when(personRepository.findById(10L)).thenReturn(Optional.of(person));
+        when(activityRepository.findByPersonId(10L)).thenReturn(List.of(
+                createActivity(1L, person, "Research project"),
+                createActivity(2L, person, "Volunteer work")));
+
+        List<ActivityResponseDTO> responses = activityService.getActivitiesByPersonId(10L);
+
+        assertNotNull(responses);
+        assertEquals(2, responses.size());
+        assertEquals(List.of("Research project", "Volunteer work"),
+                responses.stream().map(ActivityResponseDTO::getTitle).toList());
+        verify(personRepository).findById(10L);
+        verify(activityRepository).findByPersonId(10L);
+    }
+
+    @Test
+    void getActivitiesByPersonId_shouldReturnEmptyListWhenNoActivitiesExist() {
+        when(personRepository.findById(11L)).thenReturn(Optional.of(createPerson(11L)));
+        when(activityRepository.findByPersonId(11L)).thenReturn(List.of());
+
+        List<ActivityResponseDTO> responses = activityService.getActivitiesByPersonId(11L);
+
+        assertNotNull(responses);
+        assertEquals(List.of(), responses);
+        verify(personRepository).findById(11L);
+        verify(activityRepository).findByPersonId(11L);
+    }
+
+    @Test
+    void getActivitiesByPersonId_shouldThrowPersonNotFoundExceptionWhenPersonDoesNotExist() {
+        when(personRepository.findById(12L)).thenReturn(Optional.empty());
+
+        assertThrows(PersonNotFoundException.class, () -> activityService.getActivitiesByPersonId(12L));
+
+        verify(personRepository).findById(12L);
+        verify(activityRepository, never()).findByPersonId(12L);
+    }
+
+    @Test
+    void createActivity_shouldCreateActivityWhenPersonExists() {
+        Person person = createPerson(20L);
+        ActivityRequestDTO request = createActivityRequest("New activity");
+        when(personRepository.findById(20L)).thenReturn(Optional.of(person));
+        when(activityRepository.save(any(Activity.class))).thenAnswer(invocation -> {
+            Activity savedActivity = invocation.getArgument(0);
+            savedActivity.setId(3L);
+            return savedActivity;
+        });
+
+        ActivityResponseDTO response = activityService.createActivity(20L, request);
+
+        ArgumentCaptor<Activity> activityCaptor = ArgumentCaptor.forClass(Activity.class);
+        verify(activityRepository).save(activityCaptor.capture());
+        assertNotNull(response);
+        assertEquals(3L, response.getId());
+        assertEquals("New activity", response.getTitle());
+        assertEquals(person, activityCaptor.getValue().getPerson());
+        assertEquals(request.getYear(), activityCaptor.getValue().getYear());
+        verify(personRepository).findById(20L);
+    }
+
+    @Test
+    void createActivity_shouldThrowPersonNotFoundExceptionWhenPersonDoesNotExist() {
+        when(personRepository.findById(21L)).thenReturn(Optional.empty());
+
+        assertThrows(PersonNotFoundException.class,
+                () -> activityService.createActivity(21L, createActivityRequest("Orphan activity")));
+
+        verify(personRepository).findById(21L);
+        verify(activityRepository, never()).save(any(Activity.class));
+    }
+
+    @Test
+    void updateActivity_shouldUpdateActivityWhenPersonOwnsIt() {
+        Person person = createPerson(30L);
+        Activity activity = createActivity(4L, person, "Old title");
+        ActivityRequestDTO request = createActivityRequest("Updated title");
+        when(personRepository.findById(30L)).thenReturn(Optional.of(person));
+        when(activityRepository.findById(4L)).thenReturn(Optional.of(activity));
+        when(activityRepository.save(any(Activity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ActivityResponseDTO response = activityService.updateActivity(30L, 4L, request);
+
+        assertNotNull(response);
+        assertEquals(4L, response.getId());
+        assertEquals("Updated title", response.getTitle());
+        assertEquals(2024, response.getYear());
+        assertEquals(person, activity.getPerson());
+        verify(personRepository).findById(30L);
+        verify(activityRepository).findById(4L);
+        verify(activityRepository).save(activity);
+    }
+
+    @Test
+    void updateActivity_shouldThrowPersonNotFoundExceptionWhenPersonDoesNotExist() {
+        when(personRepository.findById(31L)).thenReturn(Optional.empty());
+
+        assertThrows(PersonNotFoundException.class,
+                () -> activityService.updateActivity(31L, 5L, createActivityRequest("Updated title")));
+
+        verify(personRepository).findById(31L);
+        verify(activityRepository, never()).findById(5L);
+        verify(activityRepository, never()).save(any(Activity.class));
+    }
+
+    @Test
+    void updateActivity_shouldThrowActivityNotFoundExceptionWhenActivityDoesNotExist() {
+        when(personRepository.findById(32L)).thenReturn(Optional.of(createPerson(32L)));
+        when(activityRepository.findById(6L)).thenReturn(Optional.empty());
+
+        assertThrows(ActivityNotFoundException.class,
+                () -> activityService.updateActivity(32L, 6L, createActivityRequest("Updated title")));
+
+        verify(personRepository).findById(32L);
+        verify(activityRepository).findById(6L);
+        verify(activityRepository, never()).save(any(Activity.class));
+    }
+
+    @Test
+    void updateActivity_shouldThrowActivityOwnershipExceptionWhenActivityBelongsToAnotherPerson() {
+        when(personRepository.findById(33L)).thenReturn(Optional.of(createPerson(33L)));
+        when(activityRepository.findById(7L)).thenReturn(Optional.of(
+                createActivity(7L, createPerson(34L), "Another person's activity")));
+
+        assertThrows(ActivityOwnershipException.class,
+                () -> activityService.updateActivity(33L, 7L, createActivityRequest("Updated title")));
+
+        verify(personRepository).findById(33L);
+        verify(activityRepository).findById(7L);
+        verify(activityRepository, never()).save(any(Activity.class));
+    }
+
+    @Test
+    void deleteActivity_shouldDeleteActivityWhenPersonOwnsIt() {
+        Activity activity = createActivity(8L, createPerson(40L), "Activity to delete");
+        when(personRepository.findById(40L)).thenReturn(Optional.of(activity.getPerson()));
+        when(activityRepository.findById(8L)).thenReturn(Optional.of(activity));
+
+        activityService.deleteActivity(40L, 8L);
+
+        verify(personRepository).findById(40L);
+        verify(activityRepository).findById(8L);
+        verify(activityRepository).delete(activity);
+    }
+
+    @Test
+    void deleteActivity_shouldThrowPersonNotFoundExceptionWhenPersonDoesNotExist() {
+        when(personRepository.findById(41L)).thenReturn(Optional.empty());
+
+        assertThrows(PersonNotFoundException.class, () -> activityService.deleteActivity(41L, 9L));
+
+        verify(personRepository).findById(41L);
+        verify(activityRepository, never()).findById(9L);
+        verify(activityRepository, never()).delete(any(Activity.class));
+    }
+
+    @Test
+    void deleteActivity_shouldThrowActivityNotFoundExceptionWhenActivityDoesNotExist() {
+        when(personRepository.findById(42L)).thenReturn(Optional.of(createPerson(42L)));
+        when(activityRepository.findById(10L)).thenReturn(Optional.empty());
+
+        assertThrows(ActivityNotFoundException.class, () -> activityService.deleteActivity(42L, 10L));
+
+        verify(personRepository).findById(42L);
+        verify(activityRepository).findById(10L);
+        verify(activityRepository, never()).delete(any(Activity.class));
+    }
+
+    @Test
+    void deleteActivity_shouldThrowActivityOwnershipExceptionWhenActivityBelongsToAnotherPerson() {
+        when(personRepository.findById(43L)).thenReturn(Optional.of(createPerson(43L)));
+        when(activityRepository.findById(11L)).thenReturn(Optional.of(
+                createActivity(11L, createPerson(44L), "Another person's activity")));
+
+        assertThrows(ActivityOwnershipException.class, () -> activityService.deleteActivity(43L, 11L));
+
+        verify(personRepository).findById(43L);
+        verify(activityRepository).findById(11L);
+        verify(activityRepository, never()).delete(any(Activity.class));
+    }
+
+    private ActivityRequestDTO createActivityRequest(String title) {
+        ActivityRequestDTO request = new ActivityRequestDTO();
+        request.setYear(2024);
+        request.setNature(Nature.AUTRE);
+        request.setTitle(title);
+        request.setDescription("Activity description");
+        request.setWebsite("https://example.com");
+        return request;
+    }
+
+    private Activity createActivity(Long id, Person person, String title) {
+        Activity activity = new Activity();
+        activity.setId(id);
+        activity.setYear(2023);
+        activity.setNature(Nature.EXPERIENCE);
+        activity.setTitle(title);
+        activity.setDescription("Activity description");
+        activity.setWebsite("https://example.com");
+        activity.setPerson(person);
+        return activity;
+    }
+
+    private Person createPerson(Long id) {
+        Person person = new Person();
+        person.setId(id);
+        return person;
+    }
+}
