@@ -45,25 +45,51 @@ class ActivityServiceTest {
     private ActivityService activityService;
 
     @Test
-    void getActivityById_shouldReturnActivityWhenItExists() {
-        Activity activity = createActivity(1L, createPerson(10L), "Research project");
+    void getActivityById_shouldReturnActivityWhenPersonOwnsIt() {
+        Person person = createPerson(10L);
+        Activity activity = createActivity(1L, person, "Research project");
+
+        when(personRepository.findById(10L)).thenReturn(Optional.of(person));
         when(activityRepository.findById(1L)).thenReturn(Optional.of(activity));
 
-        ActivityResponseDTO response = activityService.getActivityById(1L);
+        ActivityResponseDTO response = activityService.getActivityById(10L, 1L);
 
         assertNotNull(response);
         assertEquals(1L, response.getId());
         assertEquals("Research project", response.getTitle());
+
+        verify(personRepository).findById(10L);
         verify(activityRepository).findById(1L);
     }
 
     @Test
-    void getActivityById_shouldThrowActivityNotFoundExceptionWhenItDoesNotExist() {
+    void getActivityById_shouldThrowActivityNotFoundExceptionWhenActivityDoesNotExist() {
+        when(personRepository.findById(12L)).thenReturn(Optional.of(createPerson(12L)));
         when(activityRepository.findById(2L)).thenReturn(Optional.empty());
 
-        assertThrows(ActivityNotFoundException.class, () -> activityService.getActivityById(2L));
+        assertThrows(
+                ActivityNotFoundException.class,
+                () -> activityService.getActivityById(12L, 2L)
+        );
 
+        verify(personRepository).findById(12L);
         verify(activityRepository).findById(2L);
+    }
+    @Test
+    void getActivityById_shouldThrowActivityOwnershipExceptionWhenActivityBelongsToAnotherPerson() {
+        Person person = createPerson(10L);
+        Activity activity = createActivity(1L, createPerson(20L), "Research project");
+
+        when(personRepository.findById(10L)).thenReturn(Optional.of(person));
+        when(activityRepository.findById(1L)).thenReturn(Optional.of(activity));
+
+        assertThrows(
+                ActivityOwnershipException.class,
+                () -> activityService.getActivityById(10L, 1L)
+        );
+
+        verify(personRepository).findById(10L);
+        verify(activityRepository).findById(1L);
     }
 
     @Test

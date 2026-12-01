@@ -11,6 +11,7 @@ import com.aa2.cv_management.dto.person.PersonRequestDTO;
 import com.aa2.cv_management.dto.person.PersonResponseDTO;
 import com.aa2.cv_management.entity.Person;
 import com.aa2.cv_management.exception.EmailAlreadyUsedException;
+import com.aa2.cv_management.exception.ForbiddenOperationException;
 import com.aa2.cv_management.repository.PersonRepository;
 import jakarta.persistence.EntityNotFoundException;
 import java.time.LocalDate;
@@ -146,7 +147,7 @@ class PersonServiceTest {
         when(passwordEncoder.encode("new-password")).thenReturn("encoded-new-password");
         when(personRepository.save(any(Person.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        PersonResponseDTO response = personService.updatePerson(13L, request);
+        PersonResponseDTO response = personService.updatePerson(13L, request, 13L);
 
         assertEquals("after@example.com", response.getEmail());
         assertEquals("Updated", response.getFirstName());
@@ -162,7 +163,7 @@ class PersonServiceTest {
         when(personRepository.findById(14L)).thenReturn(Optional.of(person));
         when(personRepository.findByEmail("taken@example.com")).thenReturn(Optional.of(otherPerson));
 
-        assertThrows(EmailAlreadyUsedException.class, () -> personService.updatePerson(14L, request));
+        assertThrows(EmailAlreadyUsedException.class, () -> personService.updatePerson(14L, request, 14L));
 
         verify(personRepository, never()).save(any(Person.class));
     }
@@ -176,7 +177,7 @@ class PersonServiceTest {
         when(personRepository.findByEmail("preserve@example.com")).thenReturn(Optional.of(person));
         when(personRepository.save(any(Person.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        personService.updatePerson(16L, request);
+        personService.updatePerson(16L, request, 16L);
 
         assertEquals("existing-encoded-password", person.getPassword());
         verify(passwordEncoder, never()).encode(any(String.class));
@@ -187,9 +188,26 @@ class PersonServiceTest {
         Person person = createPerson(17L, "delete@example.com");
         when(personRepository.findById(17L)).thenReturn(Optional.of(person));
 
-        personService.deletePerson(17L);
+        personService.deletePerson(17L, 17L);
 
         verify(personRepository).delete(person);
+    }
+
+    @Test
+    void updatePerson_throwsWhenModifyingAnotherPerson() {
+        PersonRequestDTO request = createRequest("other@example.com", "new-password");
+
+        assertThrows(ForbiddenOperationException.class, () -> personService.updatePerson(30L, request, 31L));
+
+        verify(personRepository, never()).findById(any(Long.class));
+        verify(personRepository, never()).save(any(Person.class));
+    }
+
+    @Test
+    void deletePerson_throwsWhenDeletingAnotherPerson() {
+        assertThrows(ForbiddenOperationException.class, () -> personService.deletePerson(30L, 31L));
+
+        verify(personRepository, never()).delete(any(Person.class));
     }
 
     @Test
@@ -198,8 +216,8 @@ class PersonServiceTest {
 
         assertThrows(EntityNotFoundException.class, () -> personService.getPersonById(18L));
         assertThrows(EntityNotFoundException.class,
-                () -> personService.updatePerson(18L, createRequest("missing@example.com", "password")));
-        assertThrows(EntityNotFoundException.class, () -> personService.deletePerson(18L));
+                () -> personService.updatePerson(18L, createRequest("missing@example.com", "password"), 18L));
+        assertThrows(EntityNotFoundException.class, () -> personService.deletePerson(18L, 18L));
 
         verify(personRepository, never()).save(any(Person.class));
         verify(personRepository, never()).delete(any(Person.class));
