@@ -4,6 +4,7 @@ import com.aa2.cv_management.dto.person.PersonRequestDTO;
 import com.aa2.cv_management.dto.person.PersonResponseDTO;
 import com.aa2.cv_management.entity.Person;
 import com.aa2.cv_management.exception.EmailAlreadyUsedException;
+import com.aa2.cv_management.exception.ForbiddenOperationException;
 import com.aa2.cv_management.repository.PersonRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -55,7 +56,8 @@ public class PersonService {
     }
 
     @Transactional
-    public PersonResponseDTO updatePerson(Long id, PersonRequestDTO request) {
+    public PersonResponseDTO updatePerson(Long id, PersonRequestDTO request, Long currentPersonId) {
+        checkOwnership(id, currentPersonId);
         Person person = findPersonById(id);
         personRepository.findByEmail(request.getEmail())
                 .filter(existingPerson -> !existingPerson.getId().equals(person.getId()))
@@ -75,9 +77,16 @@ public class PersonService {
     }
 
     @Transactional
-    public void deletePerson(Long id) {
+    public void deletePerson(Long id, Long currentPersonId) {
+        checkOwnership(id, currentPersonId);
         Person person = findPersonById(id);
         personRepository.delete(person);
+    }
+
+    private void checkOwnership(Long personId, Long currentPersonId) {
+        if (!personId.equals(currentPersonId)) {
+            throw new ForbiddenOperationException("You can only modify your own profile.");
+        }
     }
 
     private Person findPersonById(Long id) {
