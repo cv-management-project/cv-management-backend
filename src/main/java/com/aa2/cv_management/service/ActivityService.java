@@ -22,8 +22,13 @@ public class ActivityService {
     private final ModelMapper modelMapper;
     private final PersonRepository personRepository;
 
-    public ActivityResponseDTO getActivityById(Long id){
+    public ActivityResponseDTO getActivityById(Long personId,Long id){
+        findPersonById(personId);
         Activity activity=findActivityById(id);
+
+        if(!activity.getPerson().getId().equals(personId)){
+            throw new ActivityOwnershipException("This activity does not belong to this person.");
+        }
         return modelMapper.map(activity,ActivityResponseDTO.class);
     }
 
