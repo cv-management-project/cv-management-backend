@@ -35,6 +35,14 @@ class SecurityRulesIntegrationTest {
             }
             """;
 
+    private static final String ACTIVITY_JSON = """
+            {
+              "year": 2024,
+              "nature": "PROJET",
+              "title": "Projet personnel"
+            }
+            """;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -155,6 +163,37 @@ class SecurityRulesIntegrationTest {
         mockMvc.perform(delete("/api/persons/" + otherPerson.getId())
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void addingActivityToOwnCv_returns201() throws Exception {
+        String token = jwtService.generateToken(existingPerson);
+
+        mockMvc.perform(post("/api/persons/" + existingPerson.getId() + "/activities")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ACTIVITY_JSON))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void addingActivityToAnotherCv_returns403() throws Exception {
+        Person otherPerson = savePerson("other@example.com");
+        String token = jwtService.generateToken(existingPerson);
+
+        mockMvc.perform(post("/api/persons/" + otherPerson.getId() + "/activities")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ACTIVITY_JSON))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void addingActivity_withoutToken_returns401() throws Exception {
+        mockMvc.perform(post("/api/persons/" + existingPerson.getId() + "/activities")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ACTIVITY_JSON))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

@@ -6,6 +6,7 @@ import com.aa2.cv_management.entity.Activity;
 import com.aa2.cv_management.entity.Person;
 import com.aa2.cv_management.exception.ActivityNotFoundException;
 import com.aa2.cv_management.exception.ActivityOwnershipException;
+import com.aa2.cv_management.exception.ForbiddenOperationException;
 import com.aa2.cv_management.exception.PersonNotFoundException;
 import com.aa2.cv_management.repository.ActivityRepository;
 import com.aa2.cv_management.repository.PersonRepository;
@@ -39,7 +40,8 @@ public class ActivityService {
                 .toList();
     }
 
-    public ActivityResponseDTO createActivity(Long personId, ActivityRequestDTO activityRequestDTO){
+    public ActivityResponseDTO createActivity(Long personId, ActivityRequestDTO activityRequestDTO, Long currentPersonId){
+        checkCvOwnership(personId, currentPersonId);
         Person person=findPersonById(personId);
         Activity activity=modelMapper.map(activityRequestDTO,Activity.class);
         activity.setPerson(person);
@@ -50,7 +52,8 @@ public class ActivityService {
 
     }
 
-    public ActivityResponseDTO updateActivity(Long personId, Long activityId, ActivityRequestDTO activityRequestDTO){
+    public ActivityResponseDTO updateActivity(Long personId, Long activityId, ActivityRequestDTO activityRequestDTO, Long currentPersonId){
+        checkCvOwnership(personId, currentPersonId);
         Person person=findPersonById(personId);
         Activity activity=findActivityById(activityId);
         if(!activity.getPerson().getId().equals(person.getId())){
@@ -61,7 +64,8 @@ public class ActivityService {
          return modelMapper.map(activitySaved,ActivityResponseDTO.class);
     }
 
-    public void deleteActivity(Long personId, Long activityId){
+    public void deleteActivity(Long personId, Long activityId, Long currentPersonId){
+        checkCvOwnership(personId, currentPersonId);
         findPersonById(personId);
         Activity activity=findActivityById(activityId);
         if (!activity.getPerson().getId().equals(personId)){
@@ -70,6 +74,12 @@ public class ActivityService {
         activityRepository.delete(activity);
     }
 
+
+    private void checkCvOwnership(Long personId, Long currentPersonId) {
+        if (!personId.equals(currentPersonId)) {
+            throw new ForbiddenOperationException("You can only modify your own CV.");
+        }
+    }
 
     private Person findPersonById(Long id) {
         return personRepository.findById(id)
