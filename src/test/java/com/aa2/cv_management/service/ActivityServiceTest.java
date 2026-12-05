@@ -15,6 +15,7 @@ import com.aa2.cv_management.entity.Person;
 import com.aa2.cv_management.enums.Nature;
 import com.aa2.cv_management.exception.ActivityNotFoundException;
 import com.aa2.cv_management.exception.ActivityOwnershipException;
+import com.aa2.cv_management.exception.ForbiddenOperationException;
 import com.aa2.cv_management.exception.PersonNotFoundException;
 import com.aa2.cv_management.repository.ActivityRepository;
 import com.aa2.cv_management.repository.PersonRepository;
@@ -144,7 +145,7 @@ class ActivityServiceTest {
             return savedActivity;
         });
 
-        ActivityResponseDTO response = activityService.createActivity(20L, request);
+        ActivityResponseDTO response = activityService.createActivity(20L, request, 20L);
 
         ArgumentCaptor<Activity> activityCaptor = ArgumentCaptor.forClass(Activity.class);
         verify(activityRepository).save(activityCaptor.capture());
@@ -161,7 +162,7 @@ class ActivityServiceTest {
         when(personRepository.findById(21L)).thenReturn(Optional.empty());
 
         assertThrows(PersonNotFoundException.class,
-                () -> activityService.createActivity(21L, createActivityRequest("Orphan activity")));
+                () -> activityService.createActivity(21L, createActivityRequest("Orphan activity"), 21L));
 
         verify(personRepository).findById(21L);
         verify(activityRepository, never()).save(any(Activity.class));
@@ -176,7 +177,7 @@ class ActivityServiceTest {
         when(activityRepository.findById(4L)).thenReturn(Optional.of(activity));
         when(activityRepository.save(any(Activity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        ActivityResponseDTO response = activityService.updateActivity(30L, 4L, request);
+        ActivityResponseDTO response = activityService.updateActivity(30L, 4L, request, 30L);
 
         assertNotNull(response);
         assertEquals(4L, response.getId());
@@ -193,7 +194,7 @@ class ActivityServiceTest {
         when(personRepository.findById(31L)).thenReturn(Optional.empty());
 
         assertThrows(PersonNotFoundException.class,
-                () -> activityService.updateActivity(31L, 5L, createActivityRequest("Updated title")));
+                () -> activityService.updateActivity(31L, 5L, createActivityRequest("Updated title"), 31L));
 
         verify(personRepository).findById(31L);
         verify(activityRepository, never()).findById(5L);
@@ -206,7 +207,7 @@ class ActivityServiceTest {
         when(activityRepository.findById(6L)).thenReturn(Optional.empty());
 
         assertThrows(ActivityNotFoundException.class,
-                () -> activityService.updateActivity(32L, 6L, createActivityRequest("Updated title")));
+                () -> activityService.updateActivity(32L, 6L, createActivityRequest("Updated title"), 32L));
 
         verify(personRepository).findById(32L);
         verify(activityRepository).findById(6L);
@@ -220,7 +221,7 @@ class ActivityServiceTest {
                 createActivity(7L, createPerson(34L), "Another person's activity")));
 
         assertThrows(ActivityOwnershipException.class,
-                () -> activityService.updateActivity(33L, 7L, createActivityRequest("Updated title")));
+                () -> activityService.updateActivity(33L, 7L, createActivityRequest("Updated title"), 33L));
 
         verify(personRepository).findById(33L);
         verify(activityRepository).findById(7L);
@@ -233,7 +234,7 @@ class ActivityServiceTest {
         when(personRepository.findById(40L)).thenReturn(Optional.of(activity.getPerson()));
         when(activityRepository.findById(8L)).thenReturn(Optional.of(activity));
 
-        activityService.deleteActivity(40L, 8L);
+        activityService.deleteActivity(40L, 8L, 40L);
 
         verify(personRepository).findById(40L);
         verify(activityRepository).findById(8L);
@@ -244,7 +245,7 @@ class ActivityServiceTest {
     void deleteActivity_shouldThrowPersonNotFoundExceptionWhenPersonDoesNotExist() {
         when(personRepository.findById(41L)).thenReturn(Optional.empty());
 
-        assertThrows(PersonNotFoundException.class, () -> activityService.deleteActivity(41L, 9L));
+        assertThrows(PersonNotFoundException.class, () -> activityService.deleteActivity(41L, 9L, 41L));
 
         verify(personRepository).findById(41L);
         verify(activityRepository, never()).findById(9L);
@@ -256,7 +257,7 @@ class ActivityServiceTest {
         when(personRepository.findById(42L)).thenReturn(Optional.of(createPerson(42L)));
         when(activityRepository.findById(10L)).thenReturn(Optional.empty());
 
-        assertThrows(ActivityNotFoundException.class, () -> activityService.deleteActivity(42L, 10L));
+        assertThrows(ActivityNotFoundException.class, () -> activityService.deleteActivity(42L, 10L, 42L));
 
         verify(personRepository).findById(42L);
         verify(activityRepository).findById(10L);
@@ -269,10 +270,34 @@ class ActivityServiceTest {
         when(activityRepository.findById(11L)).thenReturn(Optional.of(
                 createActivity(11L, createPerson(44L), "Another person's activity")));
 
-        assertThrows(ActivityOwnershipException.class, () -> activityService.deleteActivity(43L, 11L));
+        assertThrows(ActivityOwnershipException.class, () -> activityService.deleteActivity(43L, 11L, 43L));
 
         verify(personRepository).findById(43L);
         verify(activityRepository).findById(11L);
+        verify(activityRepository, never()).delete(any(Activity.class));
+    }
+
+    @Test
+    void createActivity_shouldThrowForbiddenWhenCvBelongsToAnotherPerson() {
+        assertThrows(ForbiddenOperationException.class,
+                () -> activityService.createActivity(50L, createActivityRequest("Intrusion"), 51L));
+
+        verify(activityRepository, never()).save(any(Activity.class));
+    }
+
+    @Test
+    void updateActivity_shouldThrowForbiddenWhenCvBelongsToAnotherPerson() {
+        assertThrows(ForbiddenOperationException.class,
+                () -> activityService.updateActivity(50L, 12L, createActivityRequest("Intrusion"), 51L));
+
+        verify(activityRepository, never()).save(any(Activity.class));
+    }
+
+    @Test
+    void deleteActivity_shouldThrowForbiddenWhenCvBelongsToAnotherPerson() {
+        assertThrows(ForbiddenOperationException.class,
+                () -> activityService.deleteActivity(50L, 12L, 51L));
+
         verify(activityRepository, never()).delete(any(Activity.class));
     }
 
