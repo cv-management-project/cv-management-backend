@@ -149,5 +149,36 @@ INSERT INTO persons (
 (32, 'Blanc', 'Juliette', 'juliette.blanc@example.com', NULL, '2001-08-19', '$2a$10$bmOyM7FTWyowPZdPDbzVv.oBwIWyz9yXI60KuX9yrGwGFuff3RHBq'),
 (33, 'Admin', 'Test', 'admin@example.com', NULL, '2000-01-01', '$2a$10$bmOyM7FTWyowPZdPDbzVv.oBwIWyz9yXI60KuX9yrGwGFuff3RHBq');
 
-ALTER TABLE persons ALTER COLUMN id RESTART WITH 34;
-ALTER TABLE activities ALTER COLUMN id RESTART WITH 11;
+INSERT INTO persons (
+    id, last_name, first_name, email, website, birth_date, password
+)
+SELECT
+    x,
+    CONCAT('Nom', x),
+    CONCAT('Prenom', x),
+    CONCAT('user', x, '@example.com'),
+    NULL,
+    DATEADD('DAY', -MOD(x, 10000), DATE '2004-01-01'),
+    '$2a$10$bmOyM7FTWyowPZdPDbzVv.oBwIWyz9yXI60KuX9yrGwGFuff3RHBq'
+FROM SYSTEM_RANGE(34, 100033);
+
+INSERT INTO activities (
+    id, activity_year, nature, title, description, website, person_id
+)
+SELECT
+    x - 23,
+    2015 + MOD(x, 11),
+    CASE MOD(x, 4)
+        WHEN 0 THEN 'EXPERIENCE'
+        WHEN 1 THEN 'FORMATION'
+        WHEN 2 THEN 'PROJET'
+        ELSE 'AUTRE'
+    END,
+    CONCAT('Activite ', x),
+    NULL,
+    NULL,
+    x
+FROM SYSTEM_RANGE(34, 100033);
+
+ALTER TABLE persons ALTER COLUMN id RESTART WITH 100034;
+ALTER TABLE activities ALTER COLUMN id RESTART WITH 100011;

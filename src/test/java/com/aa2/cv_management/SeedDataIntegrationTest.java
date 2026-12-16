@@ -30,8 +30,8 @@ class SeedDataIntegrationTest {
 
     @Test
     void seedData_isLoaded() {
-        assertEquals(33, personRepository.count());
-        assertEquals(10, activityRepository.count());
+        assertEquals(100033, personRepository.count());
+        assertEquals(100010, activityRepository.count());
     }
 
     @Test
@@ -54,7 +54,7 @@ class SeedDataIntegrationTest {
 
         Person saved = personRepository.saveAndFlush(person);
 
-        assertEquals(34L, saved.getId());
+        assertEquals(100034L, saved.getId());
     }
 
     @Test
@@ -67,6 +67,6 @@ class SeedDataIntegrationTest {
 
         Activity saved = activityRepository.saveAndFlush(activity);
 
-        assertEquals(11L, saved.getId());
+        assertEquals(100011L, saved.getId());
     }
 }
