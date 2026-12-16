@@ -29,22 +29,18 @@ class SeedDataIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Test
-    void seedData_isLoaded() {
+    void seedData_isLoadedWithUsableAccounts() {
         assertEquals(100033, personRepository.count());
         assertEquals(100010, activityRepository.count());
-    }
 
-    @Test
-    void seededAccounts_canLoginWithKnownPassword() {
         Person admin = personRepository.findByEmail("admin@example.com").orElseThrow();
         Person thomas = personRepository.findByEmail("thomas.martin@example.com").orElseThrow();
-
         assertTrue(passwordEncoder.matches("Admin@12345", admin.getPassword()));
         assertTrue(passwordEncoder.matches("Admin@12345", thomas.getPassword()));
     }
 
     @Test
-    void newPerson_getsIdAfterSeededPersons() {
+    void newRecords_getIdsAfterSeededData() {
         Person person = new Person();
         person.setLastName("Nouveau");
         person.setFirstName("Test");
@@ -52,21 +48,13 @@ class SeedDataIntegrationTest {
         person.setBirthDate(LocalDate.of(1990, 1, 1));
         person.setPassword("encoded-password");
 
-        Person saved = personRepository.saveAndFlush(person);
-
-        assertEquals(100034L, saved.getId());
-    }
-
-    @Test
-    void newActivity_getsIdAfterSeededActivities() {
         Activity activity = new Activity();
         activity.setYear(2025);
         activity.setNature(Nature.PROJET);
         activity.setTitle("Nouvelle activité");
         activity.setPerson(personRepository.findById(1L).orElseThrow());
 
-        Activity saved = activityRepository.saveAndFlush(activity);
-
-        assertEquals(100011L, saved.getId());
+        assertEquals(100034L, personRepository.saveAndFlush(person).getId());
+        assertEquals(100011L, activityRepository.saveAndFlush(activity).getId());
     }
 }

@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 
-@DataJpaTest(properties = "spring.jpa.properties.hibernate.auto_quote_keyword=true")
+@DataJpaTest
 class ActivityRepositoryTest {
 
     @Autowired
@@ -115,7 +115,7 @@ class ActivityRepositoryTest {
         Activity activity = new Activity();
         activity.setYear(2024);
         activity.setNature(Nature.EXPERIENCE);
-        activity.setTitle("CV activity");
+        activity.setTitle("CV activity " + UUID.randomUUID());
         activity.setPerson(person);
         return activity;
     }

@@ -1,5 +1,6 @@
 package com.aa2.cv_management.security;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -55,10 +56,15 @@ class SecurityRulesIntegrationTest {
     @Autowired
     private JwtService jwtService;
 
+    private static String encodedPassword;
+
     private Person existingPerson;
 
     @BeforeEach
     void setUp() {
+        if (encodedPassword == null) {
+            encodedPassword = passwordEncoder.encode("password123");
+        }
         existingPerson = savePerson("jane.doe@example.com");
     }
 
@@ -68,7 +74,7 @@ class SecurityRulesIntegrationTest {
         person.setFirstName("Jane");
         person.setEmail(email);
         person.setBirthDate(LocalDate.of(1990, 1, 1));
-        person.setPassword(passwordEncoder.encode("password123"));
+        person.setPassword(encodedPassword);
         return personRepository.save(person);
     }
 
@@ -206,5 +212,28 @@ class SecurityRulesIntegrationTest {
                         .content(NEW_PERSON_JSON))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.email").value("paul.martin@example.com"));
+    }
+
+    @Test
+    void creatingPerson_withTokenOfDeletedPerson_returns401() throws Exception {
+        String token = jwtService.generateToken(existingPerson);
+
+        mockMvc.perform(delete("/api/persons/" + existingPerson.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/api/persons")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(NEW_PERSON_JSON))
+                .andExpect(status().isUnauthorized());
+
+        assertFalse(personRepository.existsByEmail("paul.martin@example.com"));
+    }
+
+    @Test
+    void h2Console_isDisabledByDefault() throws Exception {
+        mockMvc.perform(get("/h2-console/"))
+                .andExpect(status().isNotFound());
     }
 }

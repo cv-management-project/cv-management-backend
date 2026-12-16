@@ -1,16 +1,23 @@
 package com.aa2.cv_management.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.aa2.cv_management.config.JwtConfig;
 import com.aa2.cv_management.entity.Person;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
 import java.util.Base64;
 import javax.crypto.SecretKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 
@@ -61,6 +68,39 @@ class JwtServiceTest {
         String tamperedToken = parts[0] + "." + fakePayload + "." + parts[2];
 
         assertThrows(JwtException.class, () -> jwtDecoder.decode(tamperedToken));
+    }
+
+    @Test
+    void jwtSecretKey_generatesRandom256BitKeyWhenSecretIsBlank() {
+        SecretKey firstKey = jwtConfig.jwtSecretKey("");
+        SecretKey secondKey = jwtConfig.jwtSecretKey("");
+
+        assertEquals(32, firstKey.getEncoded().length);
+        assertFalse(Arrays.equals(firstKey.getEncoded(), secondKey.getEncoded()));
+    }
+
+    @Test
+    void tokenWithAnotherIssuer_isRejected() {
+        SecretKey key = jwtConfig.jwtSecretKey(SECRET);
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer("another-application")
+                .subject("1")
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(600))
+                .build();
+        String token = jwtConfig.jwtEncoder(key)
+                .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+                .getTokenValue();
+
+        assertThrows(JwtException.class, () -> jwtDecoder.decode(token));
+    }
+
+    @Test
+    void jwtSecretKey_rejectsSecretShorterThan32Bytes() {
+        String shortSecret = Base64.getEncoder().encodeToString("too-short-secret".getBytes());
+
+        assertThrows(IllegalStateException.class, () -> jwtConfig.jwtSecretKey(shortSecret));
     }
 
     @Test

@@ -52,8 +52,9 @@ public class PersonController {
     }
 
     @PostMapping
-    public ResponseEntity<PersonResponseDTO> createPerson(@Valid @RequestBody PersonRequestDTO request) {
-        PersonResponseDTO created = personService.createPerson(request);
+    public ResponseEntity<PersonResponseDTO> createPerson(@Valid @RequestBody PersonRequestDTO request,
+                                                          @AuthenticationPrincipal Jwt jwt) {
+        PersonResponseDTO created = personService.createPerson(request, currentPersonId(jwt));
         return ResponseEntity.created(URI.create("/api/persons/" + created.getId())).body(created);
     }
 

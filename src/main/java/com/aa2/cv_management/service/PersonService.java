@@ -1,12 +1,16 @@
 package com.aa2.cv_management.service;
 
+import com.aa2.cv_management.dto.ValidationRules;
 import com.aa2.cv_management.dto.person.PersonRequestDTO;
 import com.aa2.cv_management.dto.person.PersonResponseDTO;
 import com.aa2.cv_management.entity.Person;
+import com.aa2.cv_management.exception.AccountNotFoundException;
 import com.aa2.cv_management.exception.EmailAlreadyUsedException;
 import com.aa2.cv_management.exception.ForbiddenOperationException;
+import com.aa2.cv_management.exception.InvalidFieldException;
+import com.aa2.cv_management.exception.PersonNotFoundException;
 import com.aa2.cv_management.repository.PersonRepository;
-import jakarta.persistence.EntityNotFoundException;
+import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
 import org.modelmapper.ModelMapper;
 import org.springframework.data.domain.Page;
@@ -25,10 +29,14 @@ public class PersonService {
     private final PasswordEncoder passwordEncoder;
 
     @Transactional
-    public PersonResponseDTO createPerson(PersonRequestDTO request) {
-        if (request.getPassword() == null || request.getPassword().isBlank()) {
-            throw new IllegalArgumentException("Password is required.");
+    public PersonResponseDTO createPerson(PersonRequestDTO request, Long currentPersonId) {
+        if (!personRepository.existsById(currentPersonId)) {
+            throw new AccountNotFoundException();
         }
+        if (request.getPassword() == null || request.getPassword().isBlank()) {
+            throw new InvalidFieldException("password", "Le mot de passe est obligatoire.");
+        }
+        checkPasswordLength(request.getPassword());
         if (personRepository.existsByEmail(request.getEmail())) {
             throw new EmailAlreadyUsedException(request.getEmail());
         }
@@ -58,6 +66,11 @@ public class PersonService {
     @Transactional
     public PersonResponseDTO updatePerson(Long id, PersonRequestDTO request, Long currentPersonId) {
         checkOwnership(id, currentPersonId);
+        String newPassword = request.getPassword();
+        boolean passwordChanged = newPassword != null && !newPassword.isBlank();
+        if (passwordChanged) {
+            checkPasswordLength(newPassword);
+        }
         Person person = findPersonById(id);
         personRepository.findByEmail(request.getEmail())
                 .filter(existingPerson -> !existingPerson.getId().equals(person.getId()))
@@ -67,10 +80,7 @@ public class PersonService {
 
         String currentPassword = person.getPassword();
         modelMapper.map(request, person);
-        String newPassword = request.getPassword();
-        person.setPassword(newPassword == null || newPassword.isBlank()
-                ? currentPassword
-                : passwordEncoder.encode(newPassword));
+        person.setPassword(passwordChanged ? passwordEncoder.encode(newPassword) : currentPassword);
 
         Person updatedPerson = personRepository.save(person);
         return toResponse(updatedPerson);
@@ -83,6 +93,13 @@ public class PersonService {
         personRepository.delete(person);
     }
 
+    private void checkPasswordLength(String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > ValidationRules.PASSWORD_MAX_BYTES) {
+            throw new InvalidFieldException("password",
+                    "Le mot de passe est trop long (72 octets maximum, un caractère accentué compte pour 2).");
+        }
+    }
+
     private void checkOwnership(Long personId, Long currentPersonId) {
         if (!personId.equals(currentPersonId)) {
             throw new ForbiddenOperationException("You can only modify your own profile.");
@@ -91,7 +108,7 @@ public class PersonService {
 
     private Person findPersonById(Long id) {
         return personRepository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("Person not found with id: " + id));
+                .orElseThrow(() -> new PersonNotFoundException("Person not found with id: " + id));
     }
 
     private PersonResponseDTO toResponse(Person person) {

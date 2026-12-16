@@ -1,5 +1,6 @@
 package com.aa2.cv_management.dto.auth;
 
+import com.aa2.cv_management.dto.TextNormalizer;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
@@ -15,4 +16,8 @@ public class LoginRequestDTO {
 
     @NotBlank
     private String password;
+
+    public void setEmail(String email) {
+        this.email = TextNormalizer.email(email);
+    }
 }
