@@ -1,5 +1,8 @@
 package com.aa2.cv_management.model.dto.person;
 
+import static com.aa2.cv_management.model.dto.ValidationRules.EMAIL_MESSAGE;
+import static com.aa2.cv_management.model.dto.ValidationRules.EMAIL_PATTERN;
+import static com.aa2.cv_management.model.dto.ValidationRules.EMAIL_REQUIRED_MESSAGE;
 import static com.aa2.cv_management.model.dto.ValidationRules.WEBSITE_MAX_LENGTH;
 import static com.aa2.cv_management.model.dto.ValidationRules.WEBSITE_MESSAGE;
 import static com.aa2.cv_management.model.dto.ValidationRules.WEBSITE_PATTERN;
@@ -27,8 +30,8 @@ public class PersonRequestDTO {
     @Size(max = 100, message = "Le prénom ne doit pas dépasser 100 caractères.")
     private String firstName;
 
-    @NotBlank(message = "L'email est obligatoire.")
-    @Email(message = "L'email n'est pas valide.")
+    @NotBlank(message = EMAIL_REQUIRED_MESSAGE)
+    @Email(regexp = EMAIL_PATTERN, message = EMAIL_MESSAGE)
     @Size(max = 150, message = "L'email ne doit pas dépasser 150 caractères.")
     private String email;
 

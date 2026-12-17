@@ -9,6 +9,7 @@ import com.aa2.cv_management.exception.ForbiddenOperationException;
 import com.aa2.cv_management.exception.InvalidCredentialsException;
 import com.aa2.cv_management.exception.InvalidFieldException;
 import com.aa2.cv_management.exception.PersonNotFoundException;
+import com.aa2.cv_management.model.dto.ValidationRules;
 import com.aa2.cv_management.model.entity.Activity;
 import com.aa2.cv_management.model.entity.Person;
 import java.util.LinkedHashMap;
@@ -17,9 +18,11 @@ import java.util.Map;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import tools.jackson.databind.exc.MismatchedInputException;
 
 /**
  * Convertit les exceptions en réponses {@link ProblemDetail}. Les erreurs de validation sont
@@ -34,6 +37,17 @@ public class GlobalExceptionHandler {
         ex.getBindingResult().getFieldErrors()
                 .forEach(error -> errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
         return validationProblem(errors);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ProblemDetail handleUnreadable(HttpMessageNotReadableException ex) {
+        if (ex.getCause() instanceof MismatchedInputException cause
+                && Integer.class.equals(cause.getTargetType())
+                && !cause.getPath().isEmpty()) {
+            String field = cause.getPath().getLast().getPropertyName();
+            return validationProblem(Map.of(field, ValidationRules.INTEGER_MESSAGE));
+        }
+        throw ex;
     }
 
     @ExceptionHandler(InvalidFieldException.class)

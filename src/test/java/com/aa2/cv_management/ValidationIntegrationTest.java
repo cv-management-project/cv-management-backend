@@ -1,12 +1,15 @@
 package com.aa2.cv_management;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.aa2.cv_management.dao.PersonRepository;
+import com.aa2.cv_management.model.dto.ValidationRules;
 import com.aa2.cv_management.model.entity.Person;
 import com.aa2.cv_management.security.JwtService;
+import com.jayway.jsonpath.JsonPath;
 import java.time.LocalDate;
 import java.time.Year;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +20,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
@@ -65,6 +69,44 @@ class ValidationIntegrationTest {
     }
 
     @Test
+    void createPerson_withEmailWithoutDomainExtension_returns400OnEmailField() throws Exception {
+        createPerson(personJson("essai@local", "null", "\"password123\""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.email").value(ValidationRules.EMAIL_MESSAGE));
+    }
+
+    @Test
+    void createPerson_withUniversityEmail_returns201() throws Exception {
+        createPerson(personJson("prenom.nom@etu.univ-amu.fr", "null", "\"password123\""))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.email").value("prenom.nom@etu.univ-amu.fr"));
+    }
+
+    @Test
+    void updateProfile_withEmailWithoutDomainExtension_returns400OnEmailField() throws Exception {
+        mockMvc.perform(put("/api/persons/" + currentPerson.getId())
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(personJson("essai@local", "null", "null")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.email").value(ValidationRules.EMAIL_MESSAGE));
+    }
+
+    @Test
+    void login_withEmailWithoutDomainExtension_returns400OnEmailField() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "essai@local",
+                                  "password": "password123"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.email").value(ValidationRules.EMAIL_MESSAGE));
+    }
+
+    @Test
     void createActivity_withNextYear_returns400OnYearField() throws Exception {
         mockMvc.perform(post("/api/persons/" + currentPerson.getId() + "/activities")
                         .header("Authorization", "Bearer " + token)
@@ -79,6 +121,42 @@ class ValidationIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.year")
                         .value("L'année doit être comprise entre 1900 et l'année en cours."));
+    }
+
+    @Test
+    void createActivity_withDecimalYear_returns400OnYearField() throws Exception {
+        sendActivity(post(activitiesUrl()), "2024.5")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.year").value(ValidationRules.INTEGER_MESSAGE));
+    }
+
+    @Test
+    void updateActivity_withDecimalYear_returns400OnYearField() throws Exception {
+        String created = sendActivity(post(activitiesUrl()), "2024")
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Number activityId = JsonPath.read(created, "$.id");
+
+        sendActivity(put(activitiesUrl() + "/" + activityId), "2024.5")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.year").value(ValidationRules.INTEGER_MESSAGE));
+    }
+
+    private String activitiesUrl() {
+        return "/api/persons/" + currentPerson.getId() + "/activities";
+    }
+
+    private ResultActions sendActivity(MockHttpServletRequestBuilder request, String year) throws Exception {
+        return mockMvc.perform(request
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                          "year": %s,
+                          "nature": "PROJET",
+                          "title": "Projet annee"
+                        }
+                        """.formatted(year)));
     }
 
     private ResultActions createPerson(String json) throws Exception {

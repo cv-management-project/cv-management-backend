@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.aa2.cv_management.model.dto.activity.ActivityRequestDTO;
 import com.aa2.cv_management.model.dto.auth.ChangePasswordRequestDTO;
+import com.aa2.cv_management.model.dto.auth.LoginRequestDTO;
 import com.aa2.cv_management.model.dto.person.PersonCreateRequestDTO;
 import com.aa2.cv_management.model.dto.person.PersonRequestDTO;
 import com.aa2.cv_management.model.enums.Nature;
@@ -103,6 +104,40 @@ class RequestValidationTest {
                 invalidFields(new PersonCreateRequestDTO()));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "nom@exemple.com",
+            "prenom.nom@etu.univ-amu.fr",
+            "  Prenom.Nom@Etu.Univ-Amu.FR  "
+    })
+    void email_acceptsAddressesLikeNameAtDomainDotExtension(String email) {
+        assertTrue(invalidFields(personWithEmail(email)).isEmpty());
+        assertTrue(invalidFields(loginWithEmail(email)).isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "essai@local",
+            "essai",
+            "essai@",
+            "@exemple.com",
+            "essai@exemple.",
+            "es sai@exemple.com",
+            "essai@@exemple.com"
+    })
+    void email_rejectsInvalidAddresses(String email) {
+        assertEquals(Set.of("email"), invalidFields(personWithEmail(email)));
+        assertEquals(Set.of("email"), invalidFields(loginWithEmail(email)));
+    }
+
+    @Test
+    void email_distinguishesMissingAddressFromInvalidAddress() {
+        assertEquals(Set.of(ValidationRules.EMAIL_REQUIRED_MESSAGE), messages(personWithEmail("   ")));
+        assertEquals(Set.of(ValidationRules.EMAIL_REQUIRED_MESSAGE), messages(loginWithEmail("   ")));
+        assertEquals(Set.of(ValidationRules.EMAIL_MESSAGE), messages(personWithEmail("essai@local")));
+        assertEquals(Set.of(ValidationRules.EMAIL_MESSAGE), messages(loginWithEmail("essai@local")));
+    }
+
     @Test
     void changePassword_requiresAllFieldsAndAtLeast8CharactersForTheNewPassword() {
         assertEquals(Set.of("currentPassword", "newPassword", "confirmPassword"),
@@ -149,6 +184,25 @@ class RequestValidationTest {
         return validator.validate(request).stream()
                 .map(violation -> violation.getPropertyPath().toString())
                 .collect(Collectors.toSet());
+    }
+
+    private Set<String> messages(Object request) {
+        return validator.validate(request).stream()
+                .map(violation -> violation.getMessage())
+                .collect(Collectors.toSet());
+    }
+
+    private PersonRequestDTO personWithEmail(String email) {
+        PersonRequestDTO person = validPerson();
+        person.setEmail(email);
+        return person;
+    }
+
+    private LoginRequestDTO loginWithEmail(String email) {
+        LoginRequestDTO login = new LoginRequestDTO();
+        login.setEmail(email);
+        login.setPassword("Admin@12345");
+        return login;
     }
 
     private String urlOfLength(int length) {
