@@ -21,6 +21,11 @@ public class JwtConfig {
 
     private static final int KEY_SIZE_BYTES = 32;
 
+    /**
+     * Clé de signature des jetons, lue depuis {@code JWT_SECRET} (Base64, au moins 256 bits).
+     * Sans cette variable, une clé aléatoire est générée : les jetons ne survivent alors pas
+     * à un redémarrage.
+     */
     @Bean
     public SecretKey jwtSecretKey(@Value("${jwt.secret:}") String secret) {
         byte[] keyBytes;

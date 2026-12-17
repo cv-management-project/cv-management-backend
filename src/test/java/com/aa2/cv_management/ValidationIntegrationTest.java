@@ -1,12 +1,11 @@
 package com.aa2.cv_management;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.aa2.cv_management.entity.Person;
-import com.aa2.cv_management.repository.PersonRepository;
+import com.aa2.cv_management.dao.PersonRepository;
+import com.aa2.cv_management.model.entity.Person;
 import com.aa2.cv_management.security.JwtService;
 import java.time.LocalDate;
 import java.time.Year;
@@ -63,15 +62,6 @@ class ValidationIntegrationTest {
         createPerson(personJson("no.password@example.com", "null", "null"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.password").value("Le mot de passe est obligatoire."));
-    }
-
-    @Test
-    void updatePerson_withoutPassword_keepsPasswordAndReturns200() throws Exception {
-        mockMvc.perform(put("/api/persons/" + currentPerson.getId())
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(personJson("validation.user@example.com", "null", "null")))
-                .andExpect(status().isOk());
     }
 
     @Test

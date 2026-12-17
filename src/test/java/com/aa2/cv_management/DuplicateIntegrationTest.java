@@ -7,11 +7,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.aa2.cv_management.entity.Activity;
-import com.aa2.cv_management.entity.Person;
-import com.aa2.cv_management.enums.Nature;
-import com.aa2.cv_management.repository.ActivityRepository;
-import com.aa2.cv_management.repository.PersonRepository;
+import com.aa2.cv_management.dao.ActivityRepository;
+import com.aa2.cv_management.dao.PersonRepository;
+import com.aa2.cv_management.model.entity.Activity;
+import com.aa2.cv_management.model.entity.Person;
+import com.aa2.cv_management.model.enums.Nature;
 import com.aa2.cv_management.security.JwtService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;

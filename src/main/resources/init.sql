@@ -180,5 +180,83 @@ SELECT
     x
 FROM SYSTEM_RANGE(34, 100033);
 
+-- ==========================================
+-- ACTIVITES DES COMPTES DE DEMONSTRATION
+-- ==========================================
+
+INSERT INTO activities (
+    id, activity_year, nature, title, description, website, person_id
+) VALUES
+(
+    100011, 2025, 'EXPERIENCE',
+    'Administrateur systèmes et réseaux chez InfraCloud',
+    'Supervision de serveurs Linux, automatisation des déploiements et gestion des sauvegardes.',
+    'https://infracloud.example.com',
+    33
+),
+(
+    100012, 2023, 'FORMATION',
+    'Master Réseaux et Sécurité',
+    'Spécialisation en sécurité des systèmes d''information et en administration cloud.',
+    NULL,
+    33
+),
+(
+    100013, 2023, 'PROJET',
+    'Tableau de bord de supervision',
+    'Développement d''un tableau de bord de suivi des serveurs avec Spring Boot et Grafana.',
+    'https://github.com/example/monitoring-dashboard',
+    33
+),
+(
+    100014, 2022, 'EXPERIENCE',
+    'Technicien support informatique',
+    'Assistance aux utilisateurs, gestion du parc informatique et des comptes.',
+    NULL,
+    33
+),
+(
+    100015, 2021, 'AUTRE',
+    'Certification Linux Professional Institute',
+    'Obtention de la certification LPIC-1 en administration Linux.',
+    NULL,
+    33
+),
+(
+    100016, 2025, 'EXPERIENCE',
+    'Data analyst chez DataVision',
+    'Analyse de données clients et création de rapports interactifs avec Python et Power BI.',
+    'https://datavision.example.com',
+    30
+),
+(
+    100017, 2024, 'FORMATION',
+    'Master Science des données',
+    'Formation en statistiques, apprentissage automatique et bases de données.',
+    NULL,
+    30
+),
+(
+    100018, 2024, 'PROJET',
+    'Prédiction de la fréquentation des transports',
+    'Modèle de prévision de la fréquentation d''un réseau de bus à partir de données ouvertes.',
+    'https://github.com/example/transport-forecast',
+    30
+),
+(
+    100019, 2023, 'EXPERIENCE',
+    'Stagiaire analyste de données',
+    'Nettoyage de données et automatisation de tableaux de bord pour le service marketing.',
+    NULL,
+    30
+),
+(
+    100020, 2022, 'AUTRE',
+    'Bénévole à l''association Code pour Tous',
+    'Animation d''ateliers d''initiation à la programmation pour des lycéens.',
+    NULL,
+    30
+);
+
 ALTER TABLE persons ALTER COLUMN id RESTART WITH 100034;
-ALTER TABLE activities ALTER COLUMN id RESTART WITH 100011;
+ALTER TABLE activities ALTER COLUMN id RESTART WITH 100021;
