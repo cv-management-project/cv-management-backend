@@ -38,6 +38,14 @@ class NormalizationTest {
     }
 
     @Test
+    void blankEmail_isTreatedAsMissing() {
+        PersonRequestDTO person = new PersonRequestDTO();
+        person.setEmail("   ");
+
+        assertNull(person.getEmail());
+    }
+
+    @Test
     void activityTitle_isTrimmedButKeepsCaseAccentsAndInnerSpaces() {
         ActivityRequestDTO activity = new ActivityRequestDTO();
         activity.setTitle("  Développeur Java  Senior ");

@@ -12,6 +12,12 @@ public final class ValidationRules {
 
     public static final int WEBSITE_MAX_LENGTH = 255;
 
+    public static final String EMAIL_PATTERN = "[^\\s@]+@[^\\s@]+\\.[^\\s@]+";
+
+    public static final String EMAIL_REQUIRED_MESSAGE = "L'email est obligatoire.";
+
+    public static final String EMAIL_MESSAGE = "Veuillez saisir un email valide, par exemple nom@exemple.com.";
+
     public static final int PASSWORD_MIN_LENGTH = 8;
 
     public static final int PASSWORD_MAX_BYTES = 72;
@@ -22,6 +28,8 @@ public final class ValidationRules {
             "Le mot de passe est trop long (72 octets maximum, un caractère accentué compte pour 2).";
 
     public static final int YEAR_MIN = 1900;
+
+    public static final String INTEGER_MESSAGE = "La valeur doit être un nombre entier.";
 
     private ValidationRules() {
     }

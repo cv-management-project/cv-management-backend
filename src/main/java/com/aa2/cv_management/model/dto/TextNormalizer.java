@@ -12,6 +12,6 @@ public final class TextNormalizer {
     }
 
     public static String email(String value) {
-        return value == null ? null : value.trim().toLowerCase(Locale.ROOT);
+        return value == null || value.isBlank() ? null : value.trim().toLowerCase(Locale.ROOT);
     }
 }
