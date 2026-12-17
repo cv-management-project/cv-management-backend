@@ -1,17 +1,23 @@
 package com.aa2.cv_management.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.aa2.cv_management.dto.auth.LoginRequestDTO;
-import com.aa2.cv_management.dto.auth.LoginResponseDTO;
-import com.aa2.cv_management.entity.Person;
+import com.aa2.cv_management.dao.PersonRepository;
+import com.aa2.cv_management.exception.ForbiddenOperationException;
 import com.aa2.cv_management.exception.InvalidCredentialsException;
-import com.aa2.cv_management.repository.PersonRepository;
+import com.aa2.cv_management.exception.InvalidFieldException;
+import com.aa2.cv_management.model.dto.auth.ChangePasswordRequestDTO;
+import com.aa2.cv_management.model.dto.auth.LoginRequestDTO;
+import com.aa2.cv_management.model.dto.auth.LoginResponseDTO;
+import com.aa2.cv_management.model.entity.Person;
 import com.aa2.cv_management.security.JwtService;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -50,6 +56,7 @@ class AuthServiceTest {
         assertEquals("Bearer", response.getTokenType());
         assertEquals(3600L, response.getExpiresIn());
         assertEquals(7L, response.getPersonId());
+        assertFalse(response.isMustChangePassword());
     }
 
     @Test
@@ -72,6 +79,79 @@ class AuthServiceTest {
                 () -> authService.login(createRequest("jane@example.com", "wrong-password")));
 
         verify(jwtService, never()).generateToken(any(Person.class));
+    }
+
+    @Test
+    void changePassword_rejectsWrongProvisionalPassword() {
+        givenProvisionalAccount();
+        when(passwordEncoder.matches("wrong-password", "encoded-provisional")).thenReturn(false);
+
+        assertFieldError("currentPassword", changeRequest("wrong-password", "new-password", "new-password"));
+    }
+
+    @Test
+    void changePassword_rejectsNewPasswordEqualToProvisionalPassword() {
+        givenProvisionalAccount();
+        when(passwordEncoder.matches("provisional", "encoded-provisional")).thenReturn(true);
+
+        assertFieldError("newPassword", changeRequest("provisional", "provisional", "provisional"));
+    }
+
+    @Test
+    void changePassword_rejectsDifferentConfirmation() {
+        givenProvisionalAccount();
+        when(passwordEncoder.matches("provisional", "encoded-provisional")).thenReturn(true);
+        when(passwordEncoder.matches("new-password", "encoded-provisional")).thenReturn(false);
+
+        assertFieldError("confirmPassword", changeRequest("provisional", "new-password", "other-password"));
+    }
+
+    @Test
+    void changePassword_isRefusedWhenPasswordWasAlreadyChanged() {
+        Person person = createPerson(7L, "jane@example.com", "encoded-password");
+        when(personRepository.findById(7L)).thenReturn(Optional.of(person));
+
+        assertThrows(ForbiddenOperationException.class,
+                () -> authService.changePassword(7L, changeRequest("password", "new-password", "new-password")));
+
+        verify(personRepository, never()).replaceProvisionalPassword(anyLong(), anyString());
+    }
+
+    @Test
+    void changePassword_isRefusedWhenAnotherRequestChangedItFirst() {
+        givenProvisionalAccount();
+        when(passwordEncoder.matches("provisional", "encoded-provisional")).thenReturn(true);
+        when(passwordEncoder.matches("new-password", "encoded-provisional")).thenReturn(false);
+        when(passwordEncoder.encode("new-password")).thenReturn("encoded-new");
+        when(personRepository.replaceProvisionalPassword(7L, "encoded-new")).thenReturn(0);
+
+        assertThrows(ForbiddenOperationException.class,
+                () -> authService.changePassword(7L, changeRequest("provisional", "new-password", "new-password")));
+
+        verify(jwtService, never()).generateToken(any(Person.class));
+    }
+
+    private void givenProvisionalAccount() {
+        Person person = createPerson(7L, "jane@example.com", "encoded-provisional");
+        person.setMustChangePassword(true);
+        when(personRepository.findById(7L)).thenReturn(Optional.of(person));
+    }
+
+    private void assertFieldError(String field, ChangePasswordRequestDTO request) {
+        InvalidFieldException exception = assertThrows(InvalidFieldException.class,
+                () -> authService.changePassword(7L, request));
+
+        assertEquals(field, exception.getField());
+        verify(personRepository, never()).replaceProvisionalPassword(anyLong(), anyString());
+    }
+
+    private ChangePasswordRequestDTO changeRequest(String currentPassword, String newPassword,
+                                                   String confirmPassword) {
+        ChangePasswordRequestDTO request = new ChangePasswordRequestDTO();
+        request.setCurrentPassword(currentPassword);
+        request.setNewPassword(newPassword);
+        request.setConfirmPassword(confirmPassword);
+        return request;
     }
 
     private LoginRequestDTO createRequest(String email, String password) {

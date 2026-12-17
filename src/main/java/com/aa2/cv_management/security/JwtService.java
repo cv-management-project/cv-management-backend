@@ -1,6 +1,6 @@
 package com.aa2.cv_management.security;
 
-import com.aa2.cv_management.entity.Person;
+import com.aa2.cv_management.model.entity.Person;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,6 +16,7 @@ public class JwtService {
 
     public static final String ISSUER = "cv-management";
     public static final String EMAIL_CLAIM = "email";
+    public static final String PASSWORD_CHANGE_CLAIM = "pwd_change_required";
 
     private final JwtEncoder jwtEncoder;
     private final long expirationMinutes;
@@ -26,20 +27,27 @@ public class JwtService {
         this.expirationMinutes = expirationMinutes;
     }
 
+    /**
+     * Génère un jeton signé (HS256) avec l'identifiant de la personne comme sujet.
+     * La marque {@link #PASSWORD_CHANGE_CLAIM} n'est ajoutée que si le mot de passe provisoire
+     * doit encore être remplacé.
+     */
     public String generateToken(Person person) {
         Instant now = Instant.now();
 
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .issuer(ISSUER)
                 .subject(person.getId().toString())
                 .claim(EMAIL_CLAIM, person.getEmail())
                 .issuedAt(now)
-                .expiresAt(now.plus(expirationMinutes, ChronoUnit.MINUTES))
-                .build();
+                .expiresAt(now.plus(expirationMinutes, ChronoUnit.MINUTES));
+        if (person.isMustChangePassword()) {
+            claims.claim(PASSWORD_CHANGE_CLAIM, true);
+        }
 
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
 
-        return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+        return jwtEncoder.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
     }
 
     public long getExpirationSeconds() {

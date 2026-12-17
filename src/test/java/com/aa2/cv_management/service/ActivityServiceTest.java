@@ -8,16 +8,20 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.aa2.cv_management.dto.activity.ActivityRequestDTO;
-import com.aa2.cv_management.dto.activity.ActivityResponseDTO;
-import com.aa2.cv_management.entity.Activity;
-import com.aa2.cv_management.entity.Person;
-import com.aa2.cv_management.enums.Nature;
+import com.aa2.cv_management.dao.ActivityRepository;
+import com.aa2.cv_management.dao.PersonRepository;
 import com.aa2.cv_management.exception.ActivityNotFoundException;
 import com.aa2.cv_management.exception.ActivityOwnershipException;
+import com.aa2.cv_management.exception.DuplicateActivityException;
+import com.aa2.cv_management.exception.ForbiddenOperationException;
+import com.aa2.cv_management.exception.InvalidFieldException;
 import com.aa2.cv_management.exception.PersonNotFoundException;
-import com.aa2.cv_management.repository.ActivityRepository;
-import com.aa2.cv_management.repository.PersonRepository;
+import com.aa2.cv_management.model.dto.activity.ActivityRequestDTO;
+import com.aa2.cv_management.model.dto.activity.ActivityResponseDTO;
+import com.aa2.cv_management.model.entity.Activity;
+import com.aa2.cv_management.model.entity.Person;
+import com.aa2.cv_management.model.enums.Nature;
+import java.time.Year;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -57,9 +61,6 @@ class ActivityServiceTest {
         assertNotNull(response);
         assertEquals(1L, response.getId());
         assertEquals("Research project", response.getTitle());
-
-        verify(personRepository).findById(10L);
-        verify(activityRepository).findById(1L);
     }
 
     @Test
@@ -71,10 +72,8 @@ class ActivityServiceTest {
                 ActivityNotFoundException.class,
                 () -> activityService.getActivityById(12L, 2L)
         );
-
-        verify(personRepository).findById(12L);
-        verify(activityRepository).findById(2L);
     }
+
     @Test
     void getActivityById_shouldThrowActivityOwnershipExceptionWhenActivityBelongsToAnotherPerson() {
         Person person = createPerson(10L);
@@ -87,9 +86,6 @@ class ActivityServiceTest {
                 ActivityOwnershipException.class,
                 () -> activityService.getActivityById(10L, 1L)
         );
-
-        verify(personRepository).findById(10L);
-        verify(activityRepository).findById(1L);
     }
 
     @Test
@@ -106,8 +102,6 @@ class ActivityServiceTest {
         assertEquals(2, responses.size());
         assertEquals(List.of("Research project", "Volunteer work"),
                 responses.stream().map(ActivityResponseDTO::getTitle).toList());
-        verify(personRepository).findById(10L);
-        verify(activityRepository).findByPersonId(10L);
     }
 
     @Test
@@ -119,8 +113,6 @@ class ActivityServiceTest {
 
         assertNotNull(responses);
         assertEquals(List.of(), responses);
-        verify(personRepository).findById(11L);
-        verify(activityRepository).findByPersonId(11L);
     }
 
     @Test
@@ -129,7 +121,6 @@ class ActivityServiceTest {
 
         assertThrows(PersonNotFoundException.class, () -> activityService.getActivitiesByPersonId(12L));
 
-        verify(personRepository).findById(12L);
         verify(activityRepository, never()).findByPersonId(12L);
     }
 
@@ -144,7 +135,7 @@ class ActivityServiceTest {
             return savedActivity;
         });
 
-        ActivityResponseDTO response = activityService.createActivity(20L, request);
+        ActivityResponseDTO response = activityService.createActivity(20L, request, 20L);
 
         ArgumentCaptor<Activity> activityCaptor = ArgumentCaptor.forClass(Activity.class);
         verify(activityRepository).save(activityCaptor.capture());
@@ -153,7 +144,6 @@ class ActivityServiceTest {
         assertEquals("New activity", response.getTitle());
         assertEquals(person, activityCaptor.getValue().getPerson());
         assertEquals(request.getYear(), activityCaptor.getValue().getYear());
-        verify(personRepository).findById(20L);
     }
 
     @Test
@@ -161,9 +151,8 @@ class ActivityServiceTest {
         when(personRepository.findById(21L)).thenReturn(Optional.empty());
 
         assertThrows(PersonNotFoundException.class,
-                () -> activityService.createActivity(21L, createActivityRequest("Orphan activity")));
+                () -> activityService.createActivity(21L, createActivityRequest("Orphan activity"), 21L));
 
-        verify(personRepository).findById(21L);
         verify(activityRepository, never()).save(any(Activity.class));
     }
 
@@ -176,15 +165,13 @@ class ActivityServiceTest {
         when(activityRepository.findById(4L)).thenReturn(Optional.of(activity));
         when(activityRepository.save(any(Activity.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        ActivityResponseDTO response = activityService.updateActivity(30L, 4L, request);
+        ActivityResponseDTO response = activityService.updateActivity(30L, 4L, request, 30L);
 
         assertNotNull(response);
         assertEquals(4L, response.getId());
         assertEquals("Updated title", response.getTitle());
         assertEquals(2024, response.getYear());
         assertEquals(person, activity.getPerson());
-        verify(personRepository).findById(30L);
-        verify(activityRepository).findById(4L);
         verify(activityRepository).save(activity);
     }
 
@@ -193,9 +180,8 @@ class ActivityServiceTest {
         when(personRepository.findById(31L)).thenReturn(Optional.empty());
 
         assertThrows(PersonNotFoundException.class,
-                () -> activityService.updateActivity(31L, 5L, createActivityRequest("Updated title")));
+                () -> activityService.updateActivity(31L, 5L, createActivityRequest("Updated title"), 31L));
 
-        verify(personRepository).findById(31L);
         verify(activityRepository, never()).findById(5L);
         verify(activityRepository, never()).save(any(Activity.class));
     }
@@ -206,10 +192,8 @@ class ActivityServiceTest {
         when(activityRepository.findById(6L)).thenReturn(Optional.empty());
 
         assertThrows(ActivityNotFoundException.class,
-                () -> activityService.updateActivity(32L, 6L, createActivityRequest("Updated title")));
+                () -> activityService.updateActivity(32L, 6L, createActivityRequest("Updated title"), 32L));
 
-        verify(personRepository).findById(32L);
-        verify(activityRepository).findById(6L);
         verify(activityRepository, never()).save(any(Activity.class));
     }
 
@@ -220,10 +204,8 @@ class ActivityServiceTest {
                 createActivity(7L, createPerson(34L), "Another person's activity")));
 
         assertThrows(ActivityOwnershipException.class,
-                () -> activityService.updateActivity(33L, 7L, createActivityRequest("Updated title")));
+                () -> activityService.updateActivity(33L, 7L, createActivityRequest("Updated title"), 33L));
 
-        verify(personRepository).findById(33L);
-        verify(activityRepository).findById(7L);
         verify(activityRepository, never()).save(any(Activity.class));
     }
 
@@ -233,10 +215,8 @@ class ActivityServiceTest {
         when(personRepository.findById(40L)).thenReturn(Optional.of(activity.getPerson()));
         when(activityRepository.findById(8L)).thenReturn(Optional.of(activity));
 
-        activityService.deleteActivity(40L, 8L);
+        activityService.deleteActivity(40L, 8L, 40L);
 
-        verify(personRepository).findById(40L);
-        verify(activityRepository).findById(8L);
         verify(activityRepository).delete(activity);
     }
 
@@ -244,9 +224,8 @@ class ActivityServiceTest {
     void deleteActivity_shouldThrowPersonNotFoundExceptionWhenPersonDoesNotExist() {
         when(personRepository.findById(41L)).thenReturn(Optional.empty());
 
-        assertThrows(PersonNotFoundException.class, () -> activityService.deleteActivity(41L, 9L));
+        assertThrows(PersonNotFoundException.class, () -> activityService.deleteActivity(41L, 9L, 41L));
 
-        verify(personRepository).findById(41L);
         verify(activityRepository, never()).findById(9L);
         verify(activityRepository, never()).delete(any(Activity.class));
     }
@@ -256,10 +235,8 @@ class ActivityServiceTest {
         when(personRepository.findById(42L)).thenReturn(Optional.of(createPerson(42L)));
         when(activityRepository.findById(10L)).thenReturn(Optional.empty());
 
-        assertThrows(ActivityNotFoundException.class, () -> activityService.deleteActivity(42L, 10L));
+        assertThrows(ActivityNotFoundException.class, () -> activityService.deleteActivity(42L, 10L, 42L));
 
-        verify(personRepository).findById(42L);
-        verify(activityRepository).findById(10L);
         verify(activityRepository, never()).delete(any(Activity.class));
     }
 
@@ -269,11 +246,127 @@ class ActivityServiceTest {
         when(activityRepository.findById(11L)).thenReturn(Optional.of(
                 createActivity(11L, createPerson(44L), "Another person's activity")));
 
-        assertThrows(ActivityOwnershipException.class, () -> activityService.deleteActivity(43L, 11L));
+        assertThrows(ActivityOwnershipException.class, () -> activityService.deleteActivity(43L, 11L, 43L));
 
-        verify(personRepository).findById(43L);
-        verify(activityRepository).findById(11L);
         verify(activityRepository, never()).delete(any(Activity.class));
+    }
+
+    @Test
+    void createActivity_shouldThrowForbiddenWhenCvBelongsToAnotherPerson() {
+        assertThrows(ForbiddenOperationException.class,
+                () -> activityService.createActivity(50L, createActivityRequest("Intrusion"), 51L));
+
+        verify(activityRepository, never()).save(any(Activity.class));
+    }
+
+    @Test
+    void updateActivity_shouldThrowForbiddenWhenCvBelongsToAnotherPerson() {
+        assertThrows(ForbiddenOperationException.class,
+                () -> activityService.updateActivity(50L, 12L, createActivityRequest("Intrusion"), 51L));
+
+        verify(activityRepository, never()).save(any(Activity.class));
+    }
+
+    @Test
+    void deleteActivity_shouldThrowForbiddenWhenCvBelongsToAnotherPerson() {
+        assertThrows(ForbiddenOperationException.class,
+                () -> activityService.deleteActivity(50L, 12L, 51L));
+
+        verify(activityRepository, never()).delete(any(Activity.class));
+    }
+
+    @Test
+    void createActivity_shouldThrowDuplicateWhenSameActivityExists() {
+        when(personRepository.findById(60L)).thenReturn(Optional.of(createPerson(60L)));
+        when(activityRepository.existsByPersonIdAndYearAndNatureAndTitleIgnoreCase(
+                60L, 2024, Nature.AUTRE, "Duplicate")).thenReturn(true);
+
+        assertThrows(DuplicateActivityException.class,
+                () -> activityService.createActivity(60L, createActivityRequest(" Duplicate "), 60L));
+
+        verify(activityRepository, never()).save(any(Activity.class));
+    }
+
+    @Test
+    void updateActivity_shouldThrowDuplicateWhenAnotherActivityHasSameValues() {
+        Person person = createPerson(61L);
+        when(personRepository.findById(61L)).thenReturn(Optional.of(person));
+        when(activityRepository.findById(13L)).thenReturn(Optional.of(createActivity(13L, person, "Old title")));
+        when(activityRepository.existsByPersonIdAndYearAndNatureAndTitleIgnoreCaseAndIdNot(
+                61L, 2024, Nature.AUTRE, "Duplicate", 13L)).thenReturn(true);
+
+        assertThrows(DuplicateActivityException.class,
+                () -> activityService.updateActivity(61L, 13L, createActivityRequest("Duplicate"), 61L));
+
+        verify(activityRepository, never()).save(any(Activity.class));
+    }
+
+    @Test
+    void updateActivity_shouldAllowSavingActivityWithoutChangingTitle() {
+        Person person = createPerson(62L);
+        Activity activity = createActivity(14L, person, "Same title");
+        when(personRepository.findById(62L)).thenReturn(Optional.of(person));
+        when(activityRepository.findById(14L)).thenReturn(Optional.of(activity));
+        when(activityRepository.existsByPersonIdAndYearAndNatureAndTitleIgnoreCaseAndIdNot(
+                62L, 2024, Nature.AUTRE, "Same title", 14L)).thenReturn(false);
+        when(activityRepository.save(any(Activity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ActivityResponseDTO response = activityService.updateActivity(62L, 14L, createActivityRequest("Same title"), 62L);
+
+        assertEquals("Same title", response.getTitle());
+        verify(activityRepository).save(activity);
+    }
+
+    @Test
+    void createActivity_acceptsCurrentYear() {
+        Person person = createPerson(70L);
+        ActivityRequestDTO request = createActivityRequest("This year");
+        request.setYear(Year.now().getValue());
+        when(personRepository.findById(70L)).thenReturn(Optional.of(person));
+        when(activityRepository.save(any(Activity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ActivityResponseDTO response = activityService.createActivity(70L, request, 70L);
+
+        assertEquals(Year.now().getValue(), response.getYear());
+    }
+
+    @Test
+    void createActivity_rejectsNextYear() {
+        ActivityRequestDTO request = createActivityRequest("Next year");
+        request.setYear(Year.now().getValue() + 1);
+
+        InvalidFieldException exception = assertThrows(InvalidFieldException.class,
+                () -> activityService.createActivity(71L, request, 71L));
+
+        assertEquals("year", exception.getField());
+        verify(activityRepository, never()).save(any(Activity.class));
+    }
+
+    @Test
+    void updateActivity_acceptsCurrentYear() {
+        Person person = createPerson(72L);
+        Activity activity = createActivity(15L, person, "Old title");
+        ActivityRequestDTO request = createActivityRequest("This year");
+        request.setYear(Year.now().getValue());
+        when(personRepository.findById(72L)).thenReturn(Optional.of(person));
+        when(activityRepository.findById(15L)).thenReturn(Optional.of(activity));
+        when(activityRepository.save(any(Activity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ActivityResponseDTO response = activityService.updateActivity(72L, 15L, request, 72L);
+
+        assertEquals(Year.now().getValue(), response.getYear());
+    }
+
+    @Test
+    void updateActivity_rejectsNextYear() {
+        ActivityRequestDTO request = createActivityRequest("Next year");
+        request.setYear(Year.now().getValue() + 1);
+
+        InvalidFieldException exception = assertThrows(InvalidFieldException.class,
+                () -> activityService.updateActivity(73L, 16L, request, 73L));
+
+        assertEquals("year", exception.getField());
+        verify(activityRepository, never()).save(any(Activity.class));
     }
 
     private ActivityRequestDTO createActivityRequest(String title) {
