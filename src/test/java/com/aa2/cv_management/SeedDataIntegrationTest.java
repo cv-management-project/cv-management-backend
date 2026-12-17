@@ -1,13 +1,14 @@
 package com.aa2.cv_management;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.aa2.cv_management.entity.Activity;
-import com.aa2.cv_management.entity.Person;
-import com.aa2.cv_management.enums.Nature;
-import com.aa2.cv_management.repository.ActivityRepository;
-import com.aa2.cv_management.repository.PersonRepository;
+import com.aa2.cv_management.dao.ActivityRepository;
+import com.aa2.cv_management.dao.PersonRepository;
+import com.aa2.cv_management.model.entity.Activity;
+import com.aa2.cv_management.model.entity.Person;
+import com.aa2.cv_management.model.enums.Nature;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,12 +32,17 @@ class SeedDataIntegrationTest {
     @Test
     void seedData_isLoadedWithUsableAccounts() {
         assertEquals(100033, personRepository.count());
-        assertEquals(100010, activityRepository.count());
+        assertEquals(100020, activityRepository.count());
 
         Person admin = personRepository.findByEmail("admin@example.com").orElseThrow();
         Person thomas = personRepository.findByEmail("thomas.martin@example.com").orElseThrow();
         assertTrue(passwordEncoder.matches("Admin@12345", admin.getPassword()));
         assertTrue(passwordEncoder.matches("Admin@12345", thomas.getPassword()));
+        assertFalse(admin.isMustChangePassword());
+        assertFalse(thomas.isMustChangePassword());
+        assertEquals(5, activityRepository.findByPersonId(admin.getId()).size());
+        assertEquals(5, activityRepository.findByPersonId(30L).size());
+        assertFalse(personRepository.findById(100033L).orElseThrow().isMustChangePassword());
     }
 
     @Test
@@ -55,6 +61,6 @@ class SeedDataIntegrationTest {
         activity.setPerson(personRepository.findById(1L).orElseThrow());
 
         assertEquals(100034L, personRepository.saveAndFlush(person).getId());
-        assertEquals(100011L, activityRepository.saveAndFlush(activity).getId());
+        assertEquals(100021L, activityRepository.saveAndFlush(activity).getId());
     }
 }

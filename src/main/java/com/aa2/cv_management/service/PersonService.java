@@ -1,16 +1,24 @@
 package com.aa2.cv_management.service;
 
-import com.aa2.cv_management.dto.ValidationRules;
-import com.aa2.cv_management.dto.person.PersonRequestDTO;
-import com.aa2.cv_management.dto.person.PersonResponseDTO;
-import com.aa2.cv_management.entity.Person;
+import com.aa2.cv_management.dao.ActivityMatch;
+import com.aa2.cv_management.dao.ActivityRepository;
+import com.aa2.cv_management.dao.PersonRepository;
 import com.aa2.cv_management.exception.AccountNotFoundException;
 import com.aa2.cv_management.exception.EmailAlreadyUsedException;
 import com.aa2.cv_management.exception.ForbiddenOperationException;
 import com.aa2.cv_management.exception.InvalidFieldException;
 import com.aa2.cv_management.exception.PersonNotFoundException;
-import com.aa2.cv_management.repository.PersonRepository;
-import java.nio.charset.StandardCharsets;
+import com.aa2.cv_management.model.dto.ValidationRules;
+import com.aa2.cv_management.model.dto.person.MatchedActivityDTO;
+import com.aa2.cv_management.model.dto.person.PersonCreateRequestDTO;
+import com.aa2.cv_management.model.dto.person.PersonRequestDTO;
+import com.aa2.cv_management.model.dto.person.PersonResponseDTO;
+import com.aa2.cv_management.model.dto.person.PersonSearchResultDTO;
+import com.aa2.cv_management.model.entity.Person;
+import com.aa2.cv_management.model.enums.SearchField;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.modelmapper.ModelMapper;
 import org.springframework.data.domain.Page;
@@ -25,11 +33,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class PersonService {
 
     private final PersonRepository personRepository;
+    private final ActivityRepository activityRepository;
     private final ModelMapper modelMapper;
     private final PasswordEncoder passwordEncoder;
 
+    /**
+     * Ajoute une personne par cooptation. Le mot de passe choisi par le membre connecté est provisoire :
+     * la nouvelle personne devra le remplacer à sa première connexion.
+     *
+     * @throws AccountNotFoundException si le compte du membre connecté a été supprimé entre-temps
+     */
     @Transactional
-    public PersonResponseDTO createPerson(PersonRequestDTO request, Long currentPersonId) {
+    public PersonResponseDTO createPerson(PersonCreateRequestDTO request, Long currentPersonId) {
         if (!personRepository.existsById(currentPersonId)) {
             throw new AccountNotFoundException();
         }
@@ -43,6 +58,7 @@ public class PersonService {
 
         Person person = modelMapper.map(request, Person.class);
         person.setPassword(passwordEncoder.encode(request.getPassword()));
+        person.setMustChangePassword(true);
 
         Person savedPerson = personRepository.save(person);
         return toResponse(savedPerson);
@@ -52,25 +68,38 @@ public class PersonService {
         return toResponse(findPersonById(id));
     }
 
-    public Page<PersonResponseDTO> getAllPersons(Pageable pageable) {
-        return personRepository.findAll(pageable).map(this::toResponse);
-    }
-
-    public Page<PersonResponseDTO> searchPersons(String query, Pageable pageable) {
+    /**
+     * Recherche dans l'annuaire selon le champ choisi. Sans recherche, aucune activité n'est lue.
+     * Sinon, une seule requête supplémentaire récupère les activités correspondantes
+     * des personnes de la page, ce qui évite le problème N+1.
+     */
+    public Page<PersonSearchResultDTO> searchPersons(String query, SearchField field, Pageable pageable) {
         if (query == null || query.isBlank()) {
-            return getAllPersons(pageable);
+            return personRepository.findAll(pageable).map(person -> toSearchResult(person, List.of()));
         }
-        return personRepository.search(query.trim(), pageable).map(this::toResponse);
+        String pattern = escapeLikePattern(query.trim());
+        Page<Person> persons = switch (field) {
+            case NAME -> personRepository.searchByName(pattern, pageable);
+            case ACTIVITY -> personRepository.searchByActivityTitle(pattern, pageable);
+            case ALL -> personRepository.search(pattern, pageable);
+        };
+        if (field == SearchField.NAME || persons.isEmpty()) {
+            return persons.map(person -> toSearchResult(person, List.of()));
+        }
+        List<Long> personIds = persons.map(Person::getId).getContent();
+        Map<Long, List<ActivityMatch>> matchesByPerson = activityRepository
+                .findTitleMatches(personIds, pattern).stream()
+                .collect(Collectors.groupingBy(ActivityMatch::personId));
+        return persons.map(person -> toSearchResult(person, matchesByPerson.getOrDefault(person.getId(), List.of())));
     }
 
+    /**
+     * Modifie le profil de la personne connectée. Le mot de passe n'est jamais modifié ici :
+     * seuls les champs de {@link PersonRequestDTO} sont copiés, même si la requête reçue est une sous-classe.
+     */
     @Transactional
     public PersonResponseDTO updatePerson(Long id, PersonRequestDTO request, Long currentPersonId) {
         checkOwnership(id, currentPersonId);
-        String newPassword = request.getPassword();
-        boolean passwordChanged = newPassword != null && !newPassword.isBlank();
-        if (passwordChanged) {
-            checkPasswordLength(newPassword);
-        }
         Person person = findPersonById(id);
         personRepository.findByEmail(request.getEmail())
                 .filter(existingPerson -> !existingPerson.getId().equals(person.getId()))
@@ -78,9 +107,7 @@ public class PersonService {
                     throw new EmailAlreadyUsedException(request.getEmail());
                 });
 
-        String currentPassword = person.getPassword();
-        modelMapper.map(request, person);
-        person.setPassword(passwordChanged ? passwordEncoder.encode(newPassword) : currentPassword);
+        modelMapper.typeMap(PersonRequestDTO.class, Person.class).map(request, person);
 
         Person updatedPerson = personRepository.save(person);
         return toResponse(updatedPerson);
@@ -93,10 +120,12 @@ public class PersonService {
         personRepository.delete(person);
     }
 
+    /**
+     * Vérification faite ici et non dans le DTO, car la limite de BCrypt se compte en octets.
+     */
     private void checkPasswordLength(String password) {
-        if (password.getBytes(StandardCharsets.UTF_8).length > ValidationRules.PASSWORD_MAX_BYTES) {
-            throw new InvalidFieldException("password",
-                    "Le mot de passe est trop long (72 octets maximum, un caractère accentué compte pour 2).");
+        if (ValidationRules.isPasswordTooLong(password)) {
+            throw new InvalidFieldException("password", ValidationRules.PASSWORD_MAX_MESSAGE);
         }
     }
 
@@ -113,5 +142,23 @@ public class PersonService {
 
     private PersonResponseDTO toResponse(Person person) {
         return modelMapper.map(person, PersonResponseDTO.class);
+    }
+
+    private PersonSearchResultDTO toSearchResult(Person person, List<ActivityMatch> matches) {
+        PersonSearchResultDTO result = modelMapper.map(person, PersonSearchResultDTO.class);
+        if (!matches.isEmpty()) {
+            ActivityMatch mostRecent = matches.get(0);
+            result.setMatchedActivity(new MatchedActivityDTO(mostRecent.title(), mostRecent.nature(), mostRecent.year()));
+            result.setOtherMatchedActivities(matches.size() - 1);
+        }
+        return result;
+    }
+
+    /**
+     * Fait chercher littéralement les caractères {@code %} et {@code _},
+     * qui sont des jokers pour l'opérateur SQL {@code like}.
+     */
+    private static String escapeLikePattern(String query) {
+        return query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 }

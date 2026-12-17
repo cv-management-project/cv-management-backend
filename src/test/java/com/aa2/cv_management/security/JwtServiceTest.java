@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.aa2.cv_management.config.JwtConfig;
-import com.aa2.cv_management.entity.Person;
+import com.aa2.cv_management.model.entity.Person;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -101,11 +101,6 @@ class JwtServiceTest {
         String shortSecret = Base64.getEncoder().encodeToString("too-short-secret".getBytes());
 
         assertThrows(IllegalStateException.class, () -> jwtConfig.jwtSecretKey(shortSecret));
-    }
-
-    @Test
-    void getExpirationSeconds_convertsMinutes() {
-        assertEquals(3600, jwtService.getExpirationSeconds());
     }
 
     private Person createPerson(Long id, String email) {

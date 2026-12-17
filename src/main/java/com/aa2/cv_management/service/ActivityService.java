@@ -1,17 +1,17 @@
 package com.aa2.cv_management.service;
 
-import com.aa2.cv_management.dto.activity.ActivityRequestDTO;
-import com.aa2.cv_management.dto.activity.ActivityResponseDTO;
-import com.aa2.cv_management.entity.Activity;
-import com.aa2.cv_management.entity.Person;
+import com.aa2.cv_management.dao.ActivityRepository;
+import com.aa2.cv_management.dao.PersonRepository;
 import com.aa2.cv_management.exception.ActivityNotFoundException;
 import com.aa2.cv_management.exception.ActivityOwnershipException;
 import com.aa2.cv_management.exception.DuplicateActivityException;
 import com.aa2.cv_management.exception.ForbiddenOperationException;
 import com.aa2.cv_management.exception.InvalidFieldException;
 import com.aa2.cv_management.exception.PersonNotFoundException;
-import com.aa2.cv_management.repository.ActivityRepository;
-import com.aa2.cv_management.repository.PersonRepository;
+import com.aa2.cv_management.model.dto.activity.ActivityRequestDTO;
+import com.aa2.cv_management.model.dto.activity.ActivityResponseDTO;
+import com.aa2.cv_management.model.entity.Activity;
+import com.aa2.cv_management.model.entity.Person;
 import java.time.Year;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +19,11 @@ import org.modelmapper.ModelMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Gestion des activités d'un CV. Seule la personne connectée peut modifier son propre CV,
+ * et un CV ne peut pas contenir deux fois la même activité (même année, même nature et même titre,
+ * sans tenir compte des majuscules).
+ */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
