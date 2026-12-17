@@ -11,18 +11,23 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 
 @Entity
-@Table(name = "activities")
+@Table(name = "activities", uniqueConstraints = @UniqueConstraint(
+        name = Activity.UNIQUE_CONSTRAINT,
+        columnNames = {"person_id", "activity_year", "nature", "title"}))
 @Getter
 @Setter
 @NoArgsConstructor
 @ToString(exclude = "person")
 public class Activity {
+
+    public static final String UNIQUE_CONSTRAINT = "uk_activity_person_year_nature_title";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -1,9 +1,8 @@
 package com.aa2.cv_management.dto.person;
 
+import java.time.LocalDate;
 import lombok.Getter;
 import lombok.Setter;
-
-import java.time.LocalDate;
 
 @Getter
 @Setter

@@ -10,10 +10,12 @@ import static org.mockito.Mockito.when;
 import com.aa2.cv_management.dto.person.PersonRequestDTO;
 import com.aa2.cv_management.dto.person.PersonResponseDTO;
 import com.aa2.cv_management.entity.Person;
+import com.aa2.cv_management.exception.AccountNotFoundException;
 import com.aa2.cv_management.exception.EmailAlreadyUsedException;
 import com.aa2.cv_management.exception.ForbiddenOperationException;
+import com.aa2.cv_management.exception.InvalidFieldException;
+import com.aa2.cv_management.exception.PersonNotFoundException;
 import com.aa2.cv_management.repository.PersonRepository;
-import jakarta.persistence.EntityNotFoundException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -32,6 +34,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
 class PersonServiceTest {
+
+    private static final Long CREATOR_ID = 99L;
 
     @Mock
     private PersonRepository personRepository;
@@ -52,6 +56,7 @@ class PersonServiceTest {
     @Test
     void createPerson_savesPersonWithEncodedPassword() {
         PersonRequestDTO request = createRequest("create@example.com", "plain-password");
+        when(personRepository.existsById(CREATOR_ID)).thenReturn(true);
         when(personRepository.existsByEmail(request.getEmail())).thenReturn(false);
         when(passwordEncoder.encode("plain-password")).thenReturn("encoded-password");
         when(personRepository.save(any(Person.class))).thenAnswer(invocation -> {
@@ -60,7 +65,7 @@ class PersonServiceTest {
             return person;
         });
 
-        PersonResponseDTO response = personService.createPerson(request);
+        PersonResponseDTO response = personService.createPerson(request, CREATOR_ID);
 
         ArgumentCaptor<Person> personCaptor = ArgumentCaptor.forClass(Person.class);
         verify(personRepository).save(personCaptor.capture());
@@ -72,9 +77,20 @@ class PersonServiceTest {
     @Test
     void createPerson_throwsWhenEmailIsAlreadyUsed() {
         PersonRequestDTO request = createRequest("duplicate@example.com", "plain-password");
+        when(personRepository.existsById(CREATOR_ID)).thenReturn(true);
         when(personRepository.existsByEmail(request.getEmail())).thenReturn(true);
 
-        assertThrows(EmailAlreadyUsedException.class, () -> personService.createPerson(request));
+        assertThrows(EmailAlreadyUsedException.class, () -> personService.createPerson(request, CREATOR_ID));
+
+        verify(personRepository, never()).save(any(Person.class));
+    }
+
+    @Test
+    void createPerson_throwsWhenCreatorAccountWasDeleted() {
+        PersonRequestDTO request = createRequest("new@example.com", "plain-password");
+        when(personRepository.existsById(CREATOR_ID)).thenReturn(false);
+
+        assertThrows(AccountNotFoundException.class, () -> personService.createPerson(request, CREATOR_ID));
 
         verify(personRepository, never()).save(any(Person.class));
     }
@@ -82,10 +98,68 @@ class PersonServiceTest {
     @Test
     void createPerson_throwsWhenPasswordIsMissing() {
         PersonRequestDTO request = createRequest("missing-password@example.com", null);
+        when(personRepository.existsById(CREATOR_ID)).thenReturn(true);
 
-        assertThrows(IllegalArgumentException.class, () -> personService.createPerson(request));
+        InvalidFieldException exception =
+                assertThrows(InvalidFieldException.class, () -> personService.createPerson(request, CREATOR_ID));
 
+        assertEquals("password", exception.getField());
         verify(personRepository, never()).existsByEmail(any(String.class));
+        verify(personRepository, never()).save(any(Person.class));
+    }
+
+    @Test
+    void createPerson_throwsWhenPasswordIsBlank() {
+        PersonRequestDTO request = createRequest("blank-password@example.com", "   ");
+        when(personRepository.existsById(CREATOR_ID)).thenReturn(true);
+
+        assertThrows(InvalidFieldException.class, () -> personService.createPerson(request, CREATOR_ID));
+
+        verify(personRepository, never()).save(any(Person.class));
+    }
+
+    @Test
+    void createPerson_acceptsPasswordOf72Bytes() {
+        assertPasswordAcceptedAtCreation("a".repeat(72));
+        assertPasswordAcceptedAtCreation("é".repeat(36));
+    }
+
+    @Test
+    void createPerson_rejectsPasswordOf73Bytes() {
+        assertPasswordRejectedAtCreation("a".repeat(73));
+        assertPasswordRejectedAtCreation("é".repeat(36) + "a");
+    }
+
+    @Test
+    void updatePerson_rejectsNewPasswordOf73Bytes() {
+        PersonRequestDTO request = createRequest("update@example.com", "é".repeat(36) + "a");
+
+        InvalidFieldException exception =
+                assertThrows(InvalidFieldException.class, () -> personService.updatePerson(19L, request, 19L));
+
+        assertEquals("password", exception.getField());
+        verify(personRepository, never()).save(any(Person.class));
+    }
+
+    private void assertPasswordAcceptedAtCreation(String password) {
+        PersonRequestDTO request = createRequest("valid-" + password.length() + "@example.com", password);
+        when(personRepository.existsById(CREATOR_ID)).thenReturn(true);
+        when(personRepository.existsByEmail(request.getEmail())).thenReturn(false);
+        when(personRepository.save(any(Person.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        personService.createPerson(request, CREATOR_ID);
+
+        verify(passwordEncoder).encode(password);
+    }
+
+    private void assertPasswordRejectedAtCreation(String password) {
+        PersonRequestDTO request = createRequest("too-long@example.com", password);
+        when(personRepository.existsById(CREATOR_ID)).thenReturn(true);
+
+        InvalidFieldException exception =
+                assertThrows(InvalidFieldException.class, () -> personService.createPerson(request, CREATOR_ID));
+
+        assertEquals("password", exception.getField());
         verify(personRepository, never()).save(any(Person.class));
     }
 
@@ -214,10 +288,10 @@ class PersonServiceTest {
     void serviceOperations_throwWhenPersonDoesNotExist() {
         when(personRepository.findById(18L)).thenReturn(Optional.empty());
 
-        assertThrows(EntityNotFoundException.class, () -> personService.getPersonById(18L));
-        assertThrows(EntityNotFoundException.class,
+        assertThrows(PersonNotFoundException.class, () -> personService.getPersonById(18L));
+        assertThrows(PersonNotFoundException.class,
                 () -> personService.updatePerson(18L, createRequest("missing@example.com", "password"), 18L));
-        assertThrows(EntityNotFoundException.class, () -> personService.deletePerson(18L, 18L));
+        assertThrows(PersonNotFoundException.class, () -> personService.deletePerson(18L, 18L));
 
         verify(personRepository, never()).save(any(Person.class));
         verify(personRepository, never()).delete(any(Person.class));
