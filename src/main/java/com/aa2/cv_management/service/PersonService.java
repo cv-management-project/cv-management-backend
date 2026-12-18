@@ -49,7 +49,7 @@ public class PersonService {
             throw new AccountNotFoundException();
         }
         if (request.getPassword() == null || request.getPassword().isBlank()) {
-            throw new InvalidFieldException("password", "Le mot de passe est obligatoire.");
+            throw new InvalidFieldException("password", ValidationRules.PASSWORD_REQUIRED_MESSAGE);
         }
         checkPasswordLength(request.getPassword());
         if (personRepository.existsByEmail(request.getEmail())) {

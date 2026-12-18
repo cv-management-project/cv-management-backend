@@ -22,6 +22,8 @@ public final class ValidationRules {
 
     public static final int PASSWORD_MAX_BYTES = 72;
 
+    public static final String PASSWORD_REQUIRED_MESSAGE = "Le mot de passe est obligatoire.";
+
     public static final String PASSWORD_MIN_MESSAGE = "Le mot de passe doit contenir au moins 8 caractères.";
 
     public static final String PASSWORD_MAX_MESSAGE =

@@ -17,6 +17,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class RequestValidationTest {
@@ -93,14 +94,16 @@ class RequestValidationTest {
         assertTrue(invalidFields(personWithPassword("a".repeat(8))).isEmpty());
     }
 
-    @Test
-    void password_isOptionalInTheRequest() {
-        assertTrue(invalidFields(personWithPassword(null)).isEmpty());
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void password_isRequiredInTheRequest(String password) {
+        assertEquals(Set.of(ValidationRules.PASSWORD_REQUIRED_MESSAGE), messages(personWithPassword(password)));
     }
 
     @Test
     void createRequest_keepsTheProfileConstraints() {
-        assertEquals(Set.of("lastName", "firstName", "email", "birthDate"),
+        assertEquals(Set.of("lastName", "firstName", "email", "birthDate", "password"),
                 invalidFields(new PersonCreateRequestDTO()));
     }
 

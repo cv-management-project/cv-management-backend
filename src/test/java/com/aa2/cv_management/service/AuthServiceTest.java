@@ -19,6 +19,8 @@ import com.aa2.cv_management.model.dto.auth.LoginRequestDTO;
 import com.aa2.cv_management.model.dto.auth.LoginResponseDTO;
 import com.aa2.cv_management.model.entity.Person;
 import com.aa2.cv_management.security.JwtService;
+import com.aa2.cv_management.security.TokenBlacklistService;
+import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,6 +40,9 @@ class AuthServiceTest {
 
     @Mock
     private JwtService jwtService;
+
+    @Mock
+    private TokenBlacklistService tokenBlacklistService;
 
     @InjectMocks
     private AuthService authService;
@@ -143,6 +148,15 @@ class AuthServiceTest {
 
         assertEquals(field, exception.getField());
         verify(personRepository, never()).replaceProvisionalPassword(anyLong(), anyString());
+    }
+
+    @Test
+    void logout_revokesTheToken() {
+        Instant expiresAt = Instant.now().plusSeconds(3600);
+
+        authService.logout("token-id", expiresAt);
+
+        verify(tokenBlacklistService).revoke("token-id", expiresAt);
     }
 
     private ChangePasswordRequestDTO changeRequest(String currentPassword, String newPassword,
