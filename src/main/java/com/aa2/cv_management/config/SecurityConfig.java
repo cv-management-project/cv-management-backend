@@ -31,7 +31,7 @@ public class SecurityConfig {
 
     /**
      * Les lectures (GET) et la connexion sont publiques ; toutes les autres requêtes exigent un JWT.
-     * Un jeton marqué « mot de passe à changer » n'ouvre que la route de changement de mot de passe.
+     * Un jeton marqué « mot de passe à changer » n'ouvre que le changement de mot de passe et la déconnexion.
      */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -46,6 +46,7 @@ public class SecurityConfig {
                         .requestMatchers("/h2-console/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/change-password").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
                         .anyRequest().access(SecurityConfig::passwordChangeNotRequired))
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
 

@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.aa2.cv_management.config.JwtConfig;
 import com.aa2.cv_management.config.SecurityConfig;
+import com.aa2.cv_management.security.TokenBlacklistService;
 import com.aa2.cv_management.model.dto.activity.ActivityRequestDTO;
 import com.aa2.cv_management.model.dto.activity.ActivityResponseDTO;
 import com.aa2.cv_management.model.enums.Nature;
@@ -32,7 +33,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 @WebMvcTest(ActivityController.class)
-@Import({SecurityConfig.class, JwtConfig.class})
+@Import({SecurityConfig.class, JwtConfig.class, TokenBlacklistService.class})
 class ActivityControllerTest {
 
     @Autowired

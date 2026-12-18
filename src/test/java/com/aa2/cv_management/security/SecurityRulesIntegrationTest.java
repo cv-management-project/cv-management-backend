@@ -371,6 +371,88 @@ class SecurityRulesIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void logout_revokesTheTokenBeforeItExpires() throws Exception {
+        String token = login("jane.doe@example.com", "password123");
+        String profilePath = "/api/persons/" + existingPerson.getId();
+
+        mockMvc.perform(updateProfile(profilePath, token))
+                .andExpect(status().isOk());
+        mockMvc.perform(logout(token))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(updateProfile(profilePath, token))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post(profilePath + "/activities")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ACTIVITY_JSON))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(logout(token))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get(profilePath))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void logout_keepsTheOtherTokensOfThePersonValid() throws Exception {
+        String firstToken = login("jane.doe@example.com", "password123");
+        String secondToken = login("jane.doe@example.com", "password123");
+
+        mockMvc.perform(logout(firstToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(updateProfile("/api/persons/" + existingPerson.getId(), secondToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void logout_withoutToken_returns401() throws Exception {
+        mockMvc.perform(post("/api/auth/logout"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void logout_isAllowedWithTokenRequiringPasswordChange() throws Exception {
+        Person provisional = savePerson("provisional@example.com");
+        provisional.setMustChangePassword(true);
+        String token = jwtService.generateToken(provisional);
+
+        mockMvc.perform(logout(token))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(changePassword(token, "password123", "new-password-456"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private MockHttpServletRequestBuilder logout(String token) {
+        return post("/api/auth/logout").header("Authorization", "Bearer " + token);
+    }
+
+    private MockHttpServletRequestBuilder updateProfile(String profilePath, String token) {
+        return put(profilePath)
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                          "lastName": "Doe",
+                          "firstName": "Janet",
+                          "email": "jane.doe@example.com",
+                          "birthDate": "1990-01-01"
+                        }
+                        """);
+    }
+
+    private String login(String email, String password) throws Exception {
+        return token(mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email": "%s", "password": "%s"}
+                                """.formatted(email, password)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+    }
+
     private MockHttpServletRequestBuilder changePassword(String token, String currentPassword, String newPassword) {
         MockHttpServletRequestBuilder request = post("/api/auth/change-password")
                 .contentType(MediaType.APPLICATION_JSON)

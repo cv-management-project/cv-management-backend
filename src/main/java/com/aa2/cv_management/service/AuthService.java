@@ -11,13 +11,15 @@ import com.aa2.cv_management.model.dto.auth.LoginRequestDTO;
 import com.aa2.cv_management.model.dto.auth.LoginResponseDTO;
 import com.aa2.cv_management.model.entity.Person;
 import com.aa2.cv_management.security.JwtService;
+import com.aa2.cv_management.security.TokenBlacklistService;
+import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Connexion des personnes et remplacement du mot de passe provisoire.
+ * Connexion et déconnexion des personnes, et remplacement du mot de passe provisoire.
  * Les jetons portent la marque {@link JwtService#PASSWORD_CHANGE_CLAIM} tant que ce remplacement n'est pas fait.
  */
 @Service
@@ -30,6 +32,7 @@ public class AuthService {
     private final PersonRepository personRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final TokenBlacklistService tokenBlacklistService;
 
     public LoginResponseDTO login(LoginRequestDTO request) {
         Person person = personRepository.findByEmail(request.getEmail())
@@ -82,6 +85,10 @@ public class AuthService {
         Person updatedPerson = personRepository.findById(personId)
                 .orElseThrow(AccountNotFoundException::new);
         return toLoginResponse(updatedPerson);
+    }
+
+    public void logout(String tokenId, Instant expiresAt) {
+        tokenBlacklistService.revoke(tokenId, expiresAt);
     }
 
     private LoginResponseDTO toLoginResponse(Person person) {

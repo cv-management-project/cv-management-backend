@@ -2,6 +2,8 @@ package com.aa2.cv_management.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.aa2.cv_management.config.JwtConfig;
@@ -31,12 +33,14 @@ class JwtServiceTest {
     private final JwtConfig jwtConfig = new JwtConfig();
     private JwtService jwtService;
     private JwtDecoder jwtDecoder;
+    private TokenBlacklistService tokenBlacklistService;
 
     @BeforeEach
     void setUp() {
         SecretKey key = jwtConfig.jwtSecretKey(SECRET);
         jwtService = new JwtService(jwtConfig.jwtEncoder(key), 60);
-        jwtDecoder = jwtConfig.jwtDecoder(key);
+        tokenBlacklistService = new TokenBlacklistService();
+        jwtDecoder = jwtConfig.jwtDecoder(key, tokenBlacklistService);
     }
 
     @Test
@@ -54,7 +58,8 @@ class JwtServiceTest {
     @Test
     void generateToken_isRejectedWhenSignedWithAnotherKey() {
         String token = jwtService.generateToken(createPerson(1L, "jane@example.com"));
-        JwtDecoder otherDecoder = jwtConfig.jwtDecoder(jwtConfig.jwtSecretKey(OTHER_SECRET));
+        JwtDecoder otherDecoder =
+                jwtConfig.jwtDecoder(jwtConfig.jwtSecretKey(OTHER_SECRET), new TokenBlacklistService());
 
         assertThrows(JwtException.class, () -> otherDecoder.decode(token));
     }
@@ -101,6 +106,64 @@ class JwtServiceTest {
         String shortSecret = Base64.getEncoder().encodeToString("too-short-secret".getBytes());
 
         assertThrows(IllegalStateException.class, () -> jwtConfig.jwtSecretKey(shortSecret));
+    }
+
+    @Test
+    void generateToken_givesEachTokenADifferentId() {
+        Person person = createPerson(1L, "jane@example.com");
+
+        Jwt first = jwtDecoder.decode(jwtService.generateToken(person));
+        Jwt second = jwtDecoder.decode(jwtService.generateToken(person));
+
+        assertNotNull(first.getId());
+        assertNotEquals(first.getId(), second.getId());
+    }
+
+    @Test
+    void revokedToken_isRejected() {
+        String token = jwtService.generateToken(createPerson(1L, "jane@example.com"));
+        Jwt jwt = jwtDecoder.decode(token);
+
+        tokenBlacklistService.revoke(jwt.getId(), jwt.getExpiresAt());
+
+        assertThrows(JwtException.class, () -> jwtDecoder.decode(token));
+    }
+
+    @Test
+    void tokenWithoutId_isRejected() {
+        Instant now = Instant.now();
+        String token = encode(JwtClaimsSet.builder()
+                .issuer(JwtService.ISSUER)
+                .subject("1")
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(600))
+                .build());
+
+        assertThrows(JwtException.class, () -> jwtDecoder.decode(token));
+    }
+
+    @Test
+    void revokedToken_staysRejectedDuringClockSkewAfterCleanup() {
+        Instant expiresAt = Instant.now().minus(JwtService.CLOCK_SKEW).plusSeconds(30);
+        String token = encode(JwtClaimsSet.builder()
+                .id("recently-expired")
+                .issuer(JwtService.ISSUER)
+                .subject("1")
+                .issuedAt(expiresAt.minusSeconds(3600))
+                .expiresAt(expiresAt)
+                .build());
+        assertEquals("1", jwtDecoder.decode(token).getSubject());
+
+        tokenBlacklistService.revoke("recently-expired", expiresAt);
+        tokenBlacklistService.removeExpiredTokens();
+
+        assertThrows(JwtException.class, () -> jwtDecoder.decode(token));
+    }
+
+    private String encode(JwtClaimsSet claims) {
+        return jwtConfig.jwtEncoder(jwtConfig.jwtSecretKey(SECRET))
+                .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+                .getTokenValue();
     }
 
     private Person createPerson(Long id, String email) {

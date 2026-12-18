@@ -65,7 +65,14 @@ class ValidationIntegrationTest {
     void createPerson_withoutPassword_returns400OnPasswordField() throws Exception {
         createPerson(personJson("no.password@example.com", "null", "null"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.password").value("Le mot de passe est obligatoire."));
+                .andExpect(jsonPath("$.errors.password").value(ValidationRules.PASSWORD_REQUIRED_MESSAGE));
+    }
+
+    @Test
+    void createPerson_withBlankPassword_returns400OnPasswordField() throws Exception {
+        createPerson(personJson("blank.password@example.com", "null", "\"   \""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.password").value(ValidationRules.PASSWORD_REQUIRED_MESSAGE));
     }
 
     @Test
